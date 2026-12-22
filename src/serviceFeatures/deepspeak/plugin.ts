@@ -37,10 +37,7 @@ export function startLab(plugin: Plugin): boolean {
         const path = await import("node:path");
         const disk = await labDiskClass(fs, path, plugin.app.vault.configDir).open(run, vault);
         const pair = JSON.parse(await fs.readFile(disk.state + "/pair.json", "utf8")) as Pair;
-        const exchange = connect(
-            pair,
-            async (params) => (await requestUrl(params)).json as Awaited<ReturnType<import("./http").RequestJson>>
-        );
+        const exchange = connect(pair, async (params) => (await requestUrl(params)).json as unknown);
         const peer = await Peer.open(disk, exchange);
         if (stopped) return;
         const capture = async () => {
