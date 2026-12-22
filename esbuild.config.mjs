@@ -159,6 +159,8 @@ const plugins = [
 ];
 
 const externals = [
+    "node:fs/promises",
+    "node:path",
     "obsidian",
     "electron",
     "crypto",

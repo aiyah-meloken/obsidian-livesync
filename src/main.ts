@@ -1,3 +1,4 @@
+import { startLab } from "./serviceFeatures/deepspeak/plugin";
 import { useReflectionRecoveryReview } from "./serviceFeatures/replication/reflectionRecoveryReview";
 import type { ReplicationSchedulingViews } from "./serviceFeatures/replicationScheduling";
 import { useP2PSettingsPreparation } from "@/serviceFeatures/useP2PSettingsPreparation";
@@ -271,10 +272,14 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
         const onReady = this.core.services.control.onReady.bind(this.core.services.control);
         this.app.workspace.onLayoutReady(onReady);
     }
+    private labMode = false;
     override onload() {
+        this.labMode = startLab(this);
+        if (this.labMode) return;
         void this._startUp();
     }
     override onunload(): void {
+        if (this.labMode) return;
         void withOwnedResource(this.core.getModule(ModuleLog).logResource, () =>
             this.core.services.control.onUnload().catch((error) => {
                 this.core.services.API.addLog(
