@@ -10,10 +10,13 @@ export function startLab(plugin: Plugin): boolean {
     const vault = (adapter as { getBasePath(): string }).getBasePath();
     if (vault !== run + "/vault-a" && vault !== run + "/vault-b") return false;
     let stopped = false;
-    let busy = false;
+    let capturing = false;
+    let transferring = false;
     let dirty = true;
     let lastScan = 0;
-    let warned = false;
+    let captureError = false;
+    let linkError = false;
+    let conflicts = 0;
     plugin.register(() => {
         stopped = true;
     });
@@ -40,29 +43,43 @@ export function startLab(plugin: Plugin): boolean {
         );
         const peer = await Peer.open(disk, exchange);
         if (stopped) return;
-        const tick = async () => {
-            if (busy || stopped) return;
-            busy = true;
+        const capture = async () => {
+            if (stopped || capturing || (!dirty && Date.now() - lastScan < 15000)) return;
+            capturing = true;
+            dirty = false;
+            lastScan = Date.now();
             try {
-                const scan = !peer.pending && (dirty || Date.now() - lastScan > 15000);
-                if (scan) {
-                    dirty = false;
-                    lastScan = Date.now();
-                }
-                await peer.step(scan);
-                if (peer.blocked && !warned) new Notice("DeepSpeak lab synchronisation paused due to a conflict.");
-                warned = peer.blocked;
+                await peer.capture();
+                captureError = false;
             } catch {
                 dirty = true;
-                if (!warned) new Notice("DeepSpeak lab unavailable. Changes remain local.");
-                warned = true;
+                if (!captureError) new Notice("DeepSpeak lab could not queue local changes.");
+                captureError = true;
             } finally {
-                busy = false;
+                capturing = false;
+            }
+        };
+        const flush = async () => {
+            if (stopped || transferring) return;
+            transferring = true;
+            try {
+                await peer.flush();
+                linkError = false;
+                const paths = peer.counts.conflictPaths;
+                if (paths.length > conflicts)
+                    new Notice("DeepSpeak lab has conflicting paths. Other files can still synchronise.");
+                conflicts = paths.length;
+            } catch {
+                if (!linkError) new Notice("DeepSpeak lab unavailable. The local queue is retained.");
+                linkError = true;
+            } finally {
+                transferring = false;
             }
         };
         plugin.registerInterval(
             window.setInterval(() => {
-                void tick();
+                void capture();
+                void flush();
             }, 700)
         );
     };

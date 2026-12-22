@@ -130,8 +130,17 @@ function patch(before: string, changes: Edit[]) {
     return btoa(parts.join(""));
 }
 
-/** Plan a single atomic operation. Re-plan against the acknowledged snapshot after each reply. */
-export async function change(base: Entry[], current: Entry[]): Promise<Delta | undefined> {
+/** Plan the next operation against the tree after previously staged operations. */
+export async function change(base: Entry[], current: Entry[], locked: string[] = []): Promise<Delta | undefined> {
+    if (locked.length) {
+        // Freeze a disputed path. If a parent disappears, protect the entire missing subtree.
+        const frozen = [...locked];
+        const names = new Set(current.map((e) => e.path));
+        for (const e of base) if (!names.has(e.path) && locked.some((p) => inside(e.path, p))) frozen.push(e.path);
+        const allowed = (e: Entry) => !frozen.some((p) => inside(p, e.path));
+        base = base.filter(allowed);
+        current = current.filter(allowed);
+    }
     const old = new Map(base.map((e) => [e.path, e]));
     const next = new Map(current.map((e) => [e.path, e]));
     const missing = base.filter((e) => !next.has(e.path)).sort(order);

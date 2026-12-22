@@ -1,5 +1,5 @@
 /** Desktop-only test adapter. It cannot initialise a baseline from the plug-in. */
-import { type Entry, type Delta, guardPath, project } from "./delta";
+import { type Entry, type Delta, guardPath, project, inside } from "./delta";
 import type { Checkpoint } from "./peer";
 
 export type LabDisk = Awaited<ReturnType<ReturnType<typeof labDiskClass>["open"]>>;
@@ -74,10 +74,23 @@ export function labDiskClass(
 
         async seed() {
             const baseline = await this.scan();
-            await fs.writeFile(this.checkpoint, JSON.stringify({ baseline, sequence: 0, received: 0, conflicts: [] }), {
-                flag: "wx",
-                mode: 0o600,
-            });
+            await fs.writeFile(
+                this.checkpoint,
+                JSON.stringify({
+                    baseline,
+                    sequence: 0,
+                    received: 0,
+                    applied: 0,
+                    conflicts: [],
+                    locked: [],
+                    queue: [],
+                    recent: [],
+                }),
+                {
+                    flag: "wx",
+                    mode: 0o600,
+                }
+            );
         }
 
         async load(): Promise<Checkpoint> {
@@ -93,10 +106,23 @@ export function labDiskClass(
             await fs.rename(temp, this.checkpoint);
         }
 
-        async apply(delta: Delta) {
+        async apply(delta: Delta, replayTarget?: Entry[]) {
             // Validate both the local tree and the proposed projection before mutating the selected root.
             await exactDir(this.state);
             const snapshot = await this.scan();
+            if (replayTarget) {
+                // A previous process may have renamed the file just before it stopped.
+                const affected = (entries: Entry[]) =>
+                    new Map(
+                        entries
+                            .filter((e) => inside(delta.path, e.path) || (delta.to && inside(delta.to, e.path)))
+                            .map((e) => [e.path, e.data])
+                    );
+                const desired = affected(replayTarget);
+                const current = affected(snapshot);
+                if (current.size === desired.size && [...desired].every(([p, body]) => current.get(p) === body))
+                    return snapshot;
+            }
             const result = await project(snapshot, delta);
             const target = path.join(this.scope, delta.path);
             const backup = path.join(this.state, "previous-" + crypto.randomUUID());

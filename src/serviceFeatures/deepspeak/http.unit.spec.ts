@@ -9,7 +9,8 @@ it("sends credentials only to the paired loopback backend and retains CSRF check
         if (req.method === "GET") return { csrf_token: "demo" };
         expect(req.headers?.["X-DeepSpeak-Sync"]).toBe(token);
         expect(req.headers?.["X-M5-CSRF"]).toBe("demo");
-        return { incoming: null };
+        expect(JSON.parse(req.body ?? "{}")).toMatchObject({ batch: true });
+        return { incoming: [], delivered: [] };
     });
     await exchange({});
     await exchange({});
