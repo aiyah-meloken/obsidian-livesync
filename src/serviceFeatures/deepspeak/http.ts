@@ -17,7 +17,7 @@ function packet(value: unknown): Packet {
     return { id: value.id, body: value.body };
 }
 
-export function connect({ port, token }: Pair, request: RequestJson): Exchange {
+function endpoint({ port, token }: Pair, request: RequestJson) {
     if (
         !Number.isInteger(port) ||
         port < 1024 ||
@@ -27,13 +27,52 @@ export function connect({ port, token }: Pair, request: RequestJson): Exchange {
     )
         throw Error("Invalid loopback pairing");
     const url = "http://127.0.0.1:" + port + "/api/livesync/exchange";
-    return async (submission) => {
-        const response = await request({
+    return (payload: object) =>
+        request({
             url,
             method: "POST",
             headers: { "Content-Type": "application/json", "X-DeepSpeak-Sync": token },
-            body: JSON.stringify({ ...submission, batch: true }),
+            body: JSON.stringify(payload),
         });
+}
+
+/** The pairing belongs to the running channel, never to the offline checkpoint. */
+export function pollChannel(readPair: () => Promise<string>, request: RequestJson, clock = () => performance.now()) {
+    let next = 0;
+    let delay = 1000;
+    let previous: Pair | undefined;
+    function defer() {
+        previous = undefined;
+        next = clock() + delay;
+        delay = Math.min(60000, delay * 2);
+    }
+    return async (flush: (exchange: Exchange, resumed: boolean) => Promise<void>) => {
+        if (clock() < next) return;
+        let pair: Pair;
+        try {
+            pair = JSON.parse(await readPair()) as Pair;
+            const result = await endpoint(pair, request)({ probe: true });
+            if (!result || typeof result !== "object" || !("ready" in result) || result.ready !== true) return defer();
+        } catch {
+            // The service may be absent, restarting or replacing its ephemeral pairing.
+            return defer();
+        }
+        try {
+            await flush(connect(pair, request), previous?.port !== pair.port || previous?.token !== pair.token);
+            previous = pair;
+            next = 0;
+            delay = 1000;
+        } catch (error) {
+            defer();
+            throw error;
+        }
+    };
+}
+
+export function connect(pair: Pair, request: RequestJson): Exchange {
+    const post = endpoint(pair, request);
+    return async (submission) => {
+        const response = await post({ ...submission, batch: true });
         if (
             !response ||
             typeof response !== "object" ||

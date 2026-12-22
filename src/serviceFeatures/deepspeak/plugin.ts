@@ -1,5 +1,5 @@
 import { type Plugin, Notice, Platform, requestUrl } from "@/deps";
-import { connect, type Pair } from "./http";
+import { pollChannel } from "./http";
 
 /** The desktop harness opts in explicitly. Every other vault follows normal LiveSync startup. */
 export function startLab(plugin: Plugin): boolean {
@@ -36,15 +36,17 @@ export function startLab(plugin: Plugin): boolean {
         const fs = await import("node:fs/promises");
         const path = await import("node:path");
         const disk = await labDiskClass(fs, path, plugin.app.vault.configDir).open(run, vault);
-        const pair = JSON.parse(await fs.readFile(disk.state + "/pair.json", "utf8")) as Pair;
-        const exchange = connect(pair, async (params) => (await requestUrl(params)).json as unknown);
-        const peer = await Peer.open(disk, exchange);
+        const peer = await Peer.open(disk);
+        const pump = pollChannel(
+            () => fs.readFile(path.join(disk.state, "pair.json"), "utf8"),
+            async (params) => (await requestUrl(params)).json as unknown
+        );
         if (stopped) return;
         const capture = async () => {
-            if (stopped || capturing || (!dirty && Date.now() - lastScan < 15000)) return;
+            if (stopped || capturing || (!dirty && performance.now() - lastScan < 300000)) return;
             capturing = true;
             dirty = false;
-            lastScan = Date.now();
+            lastScan = performance.now();
             try {
                 await peer.capture();
                 captureError = false;
@@ -60,8 +62,12 @@ export function startLab(plugin: Plugin): boolean {
             if (stopped || transferring) return;
             transferring = true;
             try {
-                await peer.flush();
-                linkError = false;
+                await pump(async (channel, resumed) => {
+                    if (stopped) return;
+                    if (resumed) await peer.capture();
+                    if (!stopped) await peer.flush(channel);
+                    linkError = false;
+                });
                 const paths = peer.counts.conflictPaths;
                 if (paths.length > conflicts)
                     new Notice("DeepSpeak lab has conflicting paths. Other files can still synchronise.");

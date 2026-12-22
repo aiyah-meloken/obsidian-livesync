@@ -108,6 +108,68 @@ describe("isolated DeepSpeak pair", () => {
         expect(mail).toEqual([[], []]);
     }
 
+    it("opens without a service and compacts only the unsent history across restarts", async () => {
+        let peer = await Peer.open(disks[0]);
+        for (let n = 0; n < 100; n++) {
+            if (n % 10 === 0) peer = await Peer.open(disks[0]);
+            await fs.writeFile(name(0, "a.md"), "revision " + n);
+            await peer.capture();
+            expect(peer.counts.local).toBe(1);
+        }
+        await fs.writeFile(name(0, "temporary.md"), "temporary");
+        await peer.capture();
+        await fs.unlink(name(0, "temporary.md"));
+        await fs.rename(name(0, "a.md"), name(0, "middle.md"));
+        await peer.capture();
+        await fs.rename(name(0, "middle.md"), name(0, "last.md"));
+        await peer.capture();
+        expect(peer.counts.local).toBe(2);
+        const queued = await disks[0].load();
+        expect(queued.queue.map((q) => JSON.parse(q.packet.body).seq)).toEqual([1, 2]);
+        expect(JSON.stringify(queued.queue)).not.toContain("temporary.md");
+        expect(JSON.stringify(queued.queue)).not.toContain("middle.md");
+        await peer.flush(routes[0]);
+        peers[0] = await Peer.open(disks[0], routes[0]);
+        await drain();
+        expect(await fs.readFile(name(1, "last.md"), "utf8")).toBe("revision 99");
+    }, 30000);
+
+    it("forgets reverted drafts without leaving a gap in sequence numbers", async () => {
+        await fs.writeFile(name(0, "a.md"), "draft");
+        await peers[0].capture();
+        await fs.writeFile(name(0, "a.md"), "before");
+        await peers[0].capture();
+        expect(peers[0].pending).toBe(false);
+        await fs.writeFile(name(0, "new.md"), "only this");
+        await drain();
+        expect(peers[0].counts.applied).toBe(1);
+        expect(await fs.readFile(name(1, "new.md"), "utf8")).toBe("only this");
+    });
+
+    it("retries an uncertain handoff byte for byte while later offline saves coalesce", async () => {
+        const lost: Exchange = async (submission) => {
+            await routes[0](submission);
+            throw Error("lost response");
+        };
+        const peer = await Peer.open(disks[0], lost);
+        await fs.writeFile(name(0, "a.md"), "sent");
+        await expect(peer.step()).rejects.toThrow("lost response");
+        const sent = { ...mail[1][0] };
+        for (let i = 1; i <= 6; i++) {
+            const reopened = await Peer.open(disks[0], lost);
+            await fs.writeFile(name(0, "a.md"), "latest " + i);
+            await expect(reopened.step()).rejects.toThrow("lost response");
+            const queued = (await disks[0].load()).queue;
+            expect(queued).toHaveLength(2);
+            expect(queued[0].packet).toEqual(sent);
+            expect(mail[1]).toEqual([sent]);
+        }
+        peers[0] = await Peer.open(disks[0], routes[0]);
+        await drain();
+        expect(peers[0].counts.applied).toBe(2);
+        expect(await fs.readFile(name(1, "a.md"), "utf8")).toBe("latest 6");
+    });
+
     it("queues 100 edits without HTTP, survives restart, hands off without a single remote ACK", async () => {
         const offline = await Peer.open(disks[0], async () => {
             throw Error("offline");

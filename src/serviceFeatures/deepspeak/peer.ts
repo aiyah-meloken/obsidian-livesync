@@ -11,6 +11,8 @@ type Pending = {
     packet: Packet;
     identity?: string;
     stage: "local" | "queued" | "delivered";
+    // Only packets that have never been offered can be replaced. Old checkpoints are conservative.
+    draft?: true;
     result?: Receipt["status"];
     sharedDirectory?: boolean;
 };
@@ -46,6 +48,14 @@ async function advance(tree: Entry[], item: Pending) {
     return result;
 }
 
+async function replay(state: Checkpoint, length: number) {
+    let tree = state.baseline;
+    for (const item of state.queue.slice(0, length)) {
+        if (!item.sharedDirectory && !overlaps(operation(item), state.locked)) tree = await advance(tree, item);
+    }
+    return tree;
+}
+
 /** Only local mutations are serial. Capturing edits can proceed while HTTP or the remote peer stalls. */
 export class Peer {
     private tail = Promise.resolve();
@@ -53,18 +63,14 @@ export class Peer {
     private unsaved = false;
     private constructor(
         private disk: LabDisk,
-        private exchange: Exchange,
+        private exchange: Exchange | undefined,
         private state: Checkpoint,
         private planned: Entry[]
     ) {}
 
-    static async open(disk: LabDisk, exchange: Exchange) {
+    static async open(disk: LabDisk, exchange?: Exchange) {
         const state = await disk.load();
-        let planned = state.baseline;
-        for (const item of state.queue) {
-            if (!item.sharedDirectory && !overlaps(operation(item), state.locked))
-                planned = await advance(planned, item);
-        }
+        const planned = await replay(state, state.queue.length);
         const peer = new Peer(disk, exchange, state, planned);
         await peer.recover();
         return peer;
@@ -92,33 +98,62 @@ export class Peer {
         return task;
     }
 
-    /** Diff against the queued future tree. A repeated scan produces no duplicates. */
+    /** Keep the immutable prefix and plan the final tree in one contiguous sequence. */
+    private async plan(tree: Entry[], keep: number) {
+        const state = this.state;
+        let planned = keep === state.queue.length ? this.planned : await replay(state, keep);
+        let sequence = state.sequence - (state.queue.length - keep);
+        const queue = state.queue.slice(0, keep);
+        for (;;) {
+            const delta = await change(planned, tree, state.locked);
+            if (!delta) return { planned, checkpoint: { ...state, sequence, queue } };
+            const packet = pack({ seq: ++sequence, delta });
+            if (bytes(packet) > LIMIT) return;
+            const item: Pending = {
+                packet,
+                stage: "local",
+                draft: true,
+                identity: tree.find((e) => e.path === delta.path)?.identity,
+            };
+            planned = await advance(planned, item);
+            queue.push(item);
+        }
+    }
+
+    /** No clock or network needed. Repeated saves replace the unsubmitted tail atomically. */
     capture() {
         return this.serial(async () => {
             await this.recover();
             const tree = await this.disk.scan();
-            let planned = this.planned;
             const state = this.state;
-            let sequence = state.sequence;
-            const append: Pending[] = [];
-            for (;;) {
-                const delta = await change(planned, tree, state.locked);
-                if (!delta) break;
-                const packet = pack({ seq: ++sequence, delta });
-                if (bytes(packet) > LIMIT) throw Error("Delta exceeds mailbox limit");
-                const item: Pending = {
-                    packet,
-                    stage: "local",
-                    identity: tree.find((e) => e.path === delta.path)?.identity,
-                };
-                planned = await advance(planned, item);
-                append.push(item);
+            const previous = new Map(this.planned.map((e) => [e.path, e.data]));
+            const changed: string[] = [];
+            for (const e of tree) {
+                if (previous.get(e.path) !== e.data) changed.push(e.path);
+                previous.delete(e.path);
             }
-            if (!append.length) return;
-            const updated = { ...state, sequence, queue: [...state.queue, ...append] };
-            await this.disk.save(updated);
-            this.state = updated;
-            this.planned = planned;
+            for (const path of previous.keys()) changed.push(path);
+            if (!changed.length || (state.locked.length && !(await change(this.planned, tree, state.locked)))) return;
+            let keep = state.queue.length;
+            for (let i = state.queue.length - 1; i >= 0; i--) {
+                const item = state.queue[i];
+                if (
+                    !item.draft ||
+                    item.stage !== "local" ||
+                    item.sharedDirectory ||
+                    item.result ||
+                    overlaps(operation(item), state.locked)
+                )
+                    break;
+                if (overlaps(operation(item), changed)) keep = i;
+            }
+            let result = await this.plan(tree, keep);
+            // An accumulated edit can exceed the per-packet limit even if each smaller edit fits.
+            if (!result && keep < state.queue.length) result = await this.plan(tree, state.queue.length);
+            if (!result) throw Error("Delta exceeds mailbox limit");
+            await this.disk.save(result.checkpoint);
+            this.state = result.checkpoint;
+            this.planned = result.planned;
         });
     }
 
@@ -225,28 +260,37 @@ export class Peer {
         if (this.state.applying) await this.accept(this.state.applying);
     }
 
-    private submission() {
+    private async submission() {
         const state = this.state;
         const enqueue = [...(state.delivery?.enqueue ?? [])];
         const track: string[] = [];
         let total = enqueue.reduce((n, p) => n + bytes(p), 0);
+        const retry = state.queue.some((item) => item.stage === "local" && !item.draft);
+        let sealed = false;
         for (const item of state.queue) {
             if (item.stage === "local") {
+                if (retry && item.draft) break;
                 total += bytes(item.packet);
                 if (enqueue.length === COUNT || total > LIMIT) break;
+                if (item.draft) {
+                    delete item.draft;
+                    sealed = true;
+                }
                 enqueue.push(item.packet);
             }
             if (item.stage !== "delivered" && track.length < COUNT) track.push(item.packet.id);
         }
+        // A crash or a lost response may leave these IDs in the remote mailbox.
+        if (sealed) await this.persist();
         return { enqueue, consume: state.delivery?.consume ?? [], track };
     }
 
-    private async transfer() {
+    private async transfer(exchange: Exchange) {
         const submission = await this.serial(async () => {
             await this.recover();
             return this.submission();
         });
-        const reply = await this.exchange(submission);
+        const reply = await exchange(submission);
         await this.serial(async () => {
             const state = this.state;
             const submitted = new Set(submission.enqueue.map((p) => p.id));
@@ -268,8 +312,9 @@ export class Peer {
         for (const packet of reply.incoming) await this.serial(() => this.accept(packet));
     }
 
-    flush() {
-        this.sending ??= this.transfer().finally(() => {
+    flush(exchange = this.exchange) {
+        if (!exchange) return Promise.resolve();
+        this.sending ??= this.transfer(exchange).finally(() => {
             this.sending = undefined;
         });
         return this.sending;
