@@ -26,6 +26,7 @@
         runWithBucketPrefixConfirmation,
         type BucketPrefixTarget,
     } from "@/modules/features/SetupWizard/connection/bucketPrefixConfirmation";
+    import { deepSpeakConnection } from "@/modules/features/SetupWizard/connection/deepSpeak";
 
     const default_setting = pickBucketSyncSettings(DEFAULT_SETTINGS);
 
@@ -90,6 +91,26 @@
     }
 
     let processing = $state(false);
+    async function readDeepSpeakProfile(input: HTMLInputElement) {
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file || processing) return;
+        processing = true;
+        try {
+            const settings = file.size <= 1024 && deepSpeakConnection(await file.text());
+            if (!settings) {
+                error = translateMessage("Failed to parse Setup-URI.");
+                return;
+            }
+            syncSetting = settings;
+            error = "";
+        } catch {
+            error = translateMessage("Failed to parse Setup-URI.");
+        } finally {
+            processing = false;
+        }
+    }
+
     async function checkConnection() {
         try {
             processing = true;
@@ -174,6 +195,14 @@
         "Please enter the details required to connect to your S3/MinIO/R2 compatible object storage service."
     )}</Guidance
 >
+<InputRow label="DeepSpeak · connection.txt">
+    <input
+        type="file"
+        accept=".txt"
+        disabled={processing}
+        onchange={(event) => void readDeepSpeakProfile(event.currentTarget)}
+    />
+</InputRow>
 <InputRow label={translateMessage("Endpoint URL")}>
     <input
         type="text"
