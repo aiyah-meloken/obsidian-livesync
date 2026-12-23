@@ -49,6 +49,43 @@ beforeEach(() => {
     mocks.requestUrl.mockResolvedValue({ status: 200, headers: {}, arrayBuffer: new ArrayBuffer(0) });
 });
 
+describe("ObsidianAPIService.isOnline", () => {
+    it("keeps only the active local DeepSpeak Journal reachable when there is no network adapter", () => {
+        const settings = {
+            remoteType: "MINIO",
+            endpoint: "http://127.0.0.1:18765",
+            accessKey: "deepspeak",
+            secretKey: "x".repeat(48),
+            bucket: "deepspeak",
+            region: "us-east-1",
+            bucketPrefix: "",
+            bucketCustomHeaders: "",
+            forcePathStyle: true,
+            useCustomRequestHandler: true,
+        };
+        const service = new ObsidianAPIService({
+            app: {},
+            liveSyncPlugin: { core: { services: { setting: { currentSettings: () => settings } } } },
+        } as unknown as ObsidianServiceContext);
+        vi.stubGlobal("navigator", { onLine: false });
+        try {
+            expect(service.isOnline).toBe(true);
+            settings.remoteType = "";
+            expect(service.isOnline).toBe(false);
+            settings.remoteType = "MINIO";
+            settings.endpoint = "https://storage.example.org";
+            expect(service.isOnline).toBe(false);
+            settings.endpoint = "http://127.0.0.1:18765";
+            settings.bucket = "other";
+            expect(service.isOnline).toBe(false);
+            vi.stubGlobal("navigator", { onLine: true });
+            expect(service.isOnline).toBe(true);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+});
+
 describe("ObsidianAPIService.showWindowOnRight", () => {
     it("keeps the status view in the right leaf on mobile", async () => {
         mocks.platform.isMobile = true;

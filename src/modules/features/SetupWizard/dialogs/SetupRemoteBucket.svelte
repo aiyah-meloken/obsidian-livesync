@@ -26,7 +26,7 @@
         runWithBucketPrefixConfirmation,
         type BucketPrefixTarget,
     } from "@/modules/features/SetupWizard/connection/bucketPrefixConfirmation";
-    import { deepSpeakConnection } from "@/modules/features/SetupWizard/connection/deepSpeak";
+    import { deepSpeakConnection } from "@/common/core/settings/deepSpeak";
 
     const default_setting = pickBucketSyncSettings(DEFAULT_SETTINGS);
 

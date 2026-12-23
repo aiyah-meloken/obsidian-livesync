@@ -7,6 +7,8 @@ import type { Confirm } from "@vrtmrz/livesync-commonlib/compat/interfaces/Confi
 import { requestUrl, type RequestUrlParam } from "@/deps";
 import { RemoteRequestError } from "@vrtmrz/livesync-commonlib/compat/common/LSError";
 import { compatGlobal } from "@vrtmrz/livesync-commonlib/compat/common/coreEnvFunctions";
+import { RemoteTypes } from "@vrtmrz/livesync-commonlib/compat/common/types";
+import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
 import { createNativeRequestHeaders } from "./nativeRequestHeaders";
 // All Services will be migrated to be based on Plain Services, not Injectable Services.
 // This is a migration step.
@@ -25,6 +27,13 @@ export class ObsidianAPIService extends InjectableAPIService<ObsidianServiceCont
         super(context);
         this._confirmInstance = new ObsidianConfirm(context);
     }
+    override get isOnline(): boolean {
+        if (super.isOnline) return true;
+        // Loopback works without a network adapter. A stopped listener still fails the actual request.
+        const settings = this.context.liveSyncPlugin?.core?.services.setting.currentSettings();
+        return settings?.remoteType === RemoteTypes.REMOTE_MINIO && isDeepSpeakStorage(settings);
+    }
+
     getCustomFetchHandler(): ObsHttpHandler {
         if (!this._customHandler) this._customHandler = new ObsHttpHandler(undefined, undefined);
         return this._customHandler;
