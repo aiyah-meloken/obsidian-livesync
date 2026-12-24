@@ -10,7 +10,7 @@ import {
 } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { normaliseAcceptUnencryptedContent } from "@vrtmrz/livesync-commonlib/settings";
 import { createNewVaultSettings } from "@/common/core/settings/newVaultSettings";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage } from "@/common/core/settings/localRelay";
 import { prepareManualP2PProfile, prepareManualStorageProfile } from "./SetupWizard/manualRemoteSettings";
 import {
     disabledSetupSettings,
@@ -20,9 +20,9 @@ import {
     prepareWizardSettings,
     type PreparedWizardSettings,
 } from "./SetupWizard/setupConfirmation";
-import { inspectPairing, schedulePairing, PENDING_PAIR } from "@/serviceFeatures/deepSpeak/setup";
-import DeepSpeakCopies from "./SetupWizard/dialogs/DeepSpeakCopies.svelte";
-import type { DeepSpeakCopiesChoice, DeepSpeakCopiesData } from "./SetupWizard/dialogs/setupDialogTypes";
+import { inspectPairing, schedulePairing, PENDING_PAIR } from "@/serviceFeatures/localRelay/setup";
+import LocalRelayCopies from "./SetupWizard/dialogs/LocalRelayCopies.svelte";
+import type { LocalRelayCopiesChoice, LocalRelayCopiesData } from "./SetupWizard/dialogs/setupDialogTypes";
 import Intro from "./SetupWizard/dialogs/Intro.svelte";
 import SelectMethodNewUser from "./SetupWizard/dialogs/SelectMethodNewUser.svelte";
 import SelectMethodExisting from "./SetupWizard/dialogs/SelectMethodExisting.svelte";
@@ -117,7 +117,7 @@ export class SetupManager extends AbstractModule {
         return (
             !!this.firstRunPanel &&
             (!this.settings.isConfigured ||
-                (this.settings.remoteType === REMOTE_MINIO && isDeepSpeakStorage(this.settings)))
+                (this.settings.remoteType === REMOTE_MINIO && isLocalRelayStorage(this.settings)))
         );
     }
     private p2pSetupConnectionProbe?: P2PConnectionProbeAdmission;
@@ -397,9 +397,9 @@ export class SetupManager extends AbstractModule {
                     const state = await inspectPairing(this.core, draft);
                     if (state?.phase === "empty") {
                         const mode = await this.dialogManager.openWithExplicitCancel<
-                            DeepSpeakCopiesChoice,
-                            DeepSpeakCopiesData
-                        >(DeepSpeakCopies, {
+                            LocalRelayCopiesChoice,
+                            LocalRelayCopiesData
+                        >(LocalRelayCopies, {
                             role: state.role,
                             encrypted: !!(draft.encrypt && draft.passphrase),
                             enableUnencryptedContent: enablesUnencryptedContent(this.settings, draft),

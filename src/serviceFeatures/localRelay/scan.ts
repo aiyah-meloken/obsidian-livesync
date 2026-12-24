@@ -5,7 +5,7 @@ import {
     sha256,
     summariseFiles,
     type FileRecord,
-} from "@/common/core/replication/deepSpeak/manifest";
+} from "@/common/core/replication/localRelay/manifest";
 import {
     TweakValuesShouldMatchedTemplate,
     type FilePath,
@@ -26,7 +26,7 @@ export interface ScanHost {
 export async function scopeKey(s: ObsidianLiveSyncSettings) {
     if (s.pathNormalizationVersion !== 1) throw new Error("Pairing requires NFC path identity on both devices.");
     if (s.useIgnoreFiles || s.syncInternalFiles || s.usePluginSync || s.useEden || s.maxMTimeForReflectEvents > 0) {
-        throw new Error($msg("DeepSpeak.Filter"));
+        throw new Error($msg("LocalRelay.Filter"));
     }
     const keys = Object.keys(TweakValuesShouldMatchedTemplate) as (keyof typeof TweakValuesShouldMatchedTemplate)[];
     return commitment([

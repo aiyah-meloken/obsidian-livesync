@@ -1,6 +1,6 @@
 import { it, expect, vi } from "vitest";
 import { createNewVaultSettings } from "@/common/core/settings/newVaultSettings";
-import { deepSpeakConnection } from "@/common/core/settings/deepSpeak";
+import { localRelayConnection } from "@/common/core/settings/localRelay";
 import { REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { EnableSync, FirstRun } from "./enable";
 
@@ -37,7 +37,7 @@ it("releases preparation resources exactly once on activation or unload", () => 
 function session() {
     const settings = {
         ...createNewVaultSettings(),
-        ...deepSpeakConnection(
+        ...localRelayConnection(
             "sls+s3://deepspeak:" +
                 "x".repeat(48) +
                 "@127.0.0.1:18765/?endpoint=http%3A%2F%2F127.0.0.1%3A18765&bucket=deepspeak&region=us-east-1&pathStyle=true&useProxy=true"

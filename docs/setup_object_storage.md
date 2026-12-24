@@ -6,22 +6,22 @@ Object Storage exchanges compressed [journals](glossary.md#user-facing-and-opera
 
 Before selecting a commercial storage service or configuring polling intervals, see [Object Storage transfers, request scaling, and service costs](setup_object_storage_costs.md).
 
-## Pair two existing copies through DeepSpeak
+## Pair two existing copies through 2ecf8f
 
-This experimental option is available in the DeepSpeak build on desktop. It needs two new Self-hosted LiveSync databases and two unused DeepSpeak data directories. It covers ordinary notes and attachments in the same synchronisation scope. It does not transfer hidden files, plug-in settings, or previous revision history. The limit is 60,000 selected files. Each computer needs space for its own database, a temporary staging database, and a retained Journal.
+This experimental option is available in the 2ecf8f build on desktop. It needs two new Self-hosted LiveSync databases and two unused 2ecf8f data directories. It covers ordinary notes and attachments in the same synchronisation scope. It does not transfer hidden files, plug-in settings, or previous revision history. The limit is 60,000 selected files. Each computer needs space for its own database, a temporary staging database, and a retained Journal.
 
-Keep a backup. Copy the files to the same relative paths on both computers. Keep each computer's plug-in data, local database and Journal separate. Use the same DeepSpeak revision on both computers.
+Keep a backup. Copy the files to the same relative paths on both computers. Keep each computer's plug-in data, local database and Journal separate. Use the same 2ecf8f revision on both computers.
 
-On each desktop, open **Quick Setup → DeepSpeak**. The following two tasks can run independently and in either order.
+On each desktop, open **Quick Setup → 2ecf8f**. The following two tasks can run independently and in either order.
 
 - **Local notes and attachments** — enter the same end-to-end encryption passphrase on both computers and select **Initialise local database**. LiveSync derives the ID key and records an initial revision locally. This works offline. Changes made after preparation become subsequent revisions.
-- **Local DeepSpeak service** — start DeepSpeak with the same OS account as Obsidian. Enter its local LiveSync address and select **Connect**. Use `127.0.0.1:18765` for the default audio endpoint or `127.0.0.1:18766` for USB. The panel checks the service, local M5 and end-to-end connection independently. Select the hardware in DeepSpeak's web interface. The LiveSync passphrase stays with LiveSync.
+- **Local 2ecf8f service** — start 2ecf8f with the same OS account as Obsidian. Enter its local LiveSync address and select **Connect**. Use `127.0.0.1:18765` for the default audio endpoint or `127.0.0.1:18766` for USB. The panel checks the service, local 0521f2 and end-to-end connection independently. Select the hardware in 2ecf8f's web interface. The LiveSync passphrase stays with LiveSync.
 
 Once both tasks are ready, choose **Turn on sync** on both computers. Each computer builds its own encrypted Journal and verifies a restore into an empty temporary database. Both sides must agree on the actual revisions before committing. Only control data crosses the link for matching copies. File creation and modification times can differ. The original files stay in place.
 
-LiveSync automatically enables periodic synchronisation and synchronisation on save. **Turn off sync** pauses new transfers on this computer while local edits continue to be recorded. Transfers already queued by DeepSpeak may finish. **Turn on sync** resumes from the same database without repeating setup or restarting Obsidian. Verify a small edit in each direction.
+LiveSync automatically enables periodic synchronisation and synchronisation on save. **Turn off sync** pauses new transfers on this computer while local edits continue to be recorded. Transfers already queued by 2ecf8f may finish. **Turn on sync** resumes from the same database without repeating setup or restarting Obsidian. Verify a small edit in each direction.
 
-A mismatch pauses setup and identifies differing paths within a comparison budget. Before commitment, cancel on both devices, keep DeepSpeak connected, and finish the cancellation on both. Resolve differences from your backups and start again. After commitment, resume with the original databases and profiles. Do not reset one side. Reopen **Quick Setup → DeepSpeak** to resume an interrupted setup. No failure starts an ordinary Fetch or Rebuild.
+A mismatch pauses setup and identifies differing paths within a comparison budget. Before commitment, cancel on both devices, keep 2ecf8f connected, and finish the cancellation on both. Resolve differences from your backups and start again. After commitment, resume with the original databases and profiles. Do not reset one side. Reopen **Quick Setup → 2ecf8f** to resume an interrupted setup. No failure starts an ordinary Fetch or Rebuild.
 
 Pairing requires NFC path identity and does not support external ignore files. If a Chunk cannot be restored exactly, setup stops before commitment and reports the affected path when available. This can happen for a single-line text Chunk beginning with the literal characters `\f`. Keep the original files. The plug-in checks for local changes again before allowing ordinary synchronisation. An empty Vault or a deletion count above the offline scan limit pauses this step. Verify the original Vault and any mounted directories before resuming.
 

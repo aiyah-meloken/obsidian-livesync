@@ -4,14 +4,14 @@ import { LOG_LEVEL_NOTICE } from "octagonal-wheels/common/logger";
 import type { NecessaryServices } from "@vrtmrz/livesync-commonlib/compat/interfaces/ServiceModule";
 import { $msg } from "@/common/translation";
 import { OBSIDIAN_LAYOUT_PRIORITY } from "@/serviceFeatures/obsidianLayoutPriority";
-import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage, permitsJournal } from "@/common/core/settings/localRelay";
 import type { PairingHost } from "./localArchive";
 import { EnableSync, FirstRun } from "./enable";
 import { FirstSetup } from "./firstSetup";
 import { hex, parseAddress, readConnection } from "./client";
 import { upgradeProfiles } from "./upgradeProfiles";
 import { PENDING_PAIR } from "./setup";
-import DeepSpeakSetup from "./DeepSpeakSetup.svelte";
+import LocalRelaySetup from "./LocalRelaySetup.svelte";
 
 // The account key contains no server settings or Vault secrets. Only the
 // native desktop host reads it. The server cannot supply a filesystem path.
@@ -60,7 +60,7 @@ export function installDesktopSetup(host: Host, plugin: Plugin, invite: () => vo
     replication.onCheckReplicationReady.addHandler(() => Promise.resolve(toggle.permits()), 1);
     replication.onBeforeReplicate.addHandler(() => {
         if (!permitsJournal(setting.currentSettings()))
-            API.addLog($msg("DeepSpeak.NeedsEncryption"), LOG_LEVEL_NOTICE, "797705");
+            API.addLog($msg("LocalRelay.NeedsEncryption"), LOG_LEVEL_NOTICE, "797705");
         return Promise.resolve(toggle.permits());
     }, 1);
 
@@ -75,12 +75,12 @@ export function installDesktopSetup(host: Host, plugin: Plugin, invite: () => vo
             }
             const current = setting.currentSettings();
             if (current.isConfigured) {
-                if (!isDeepSpeakStorage(current)) return "other";
+                if (!isLocalRelayStorage(current)) return "other";
                 setup.address = current.endpoint.slice("http://".length);
             }
             const data = { setup, readOnly: !!current.isConfigured, toggle };
             const action = await UI.dialogManager.openWithExplicitCancel<"other" | "cancelled" | "enable", typeof data>(
-                DeepSpeakSetup,
+                LocalRelaySetup,
                 data
             );
             if (action === "enable") {
@@ -99,7 +99,7 @@ export function installDesktopSetup(host: Host, plugin: Plugin, invite: () => vo
             );
         }
         const current = setting.currentSettings();
-        if (current.isConfigured && !isDeepSpeakStorage(current)) return true;
+        if (current.isConfigured && !isLocalRelayStorage(current)) return true;
         if (current.isConfigured) {
             firstRun.activate();
         } else {
@@ -118,7 +118,7 @@ export function installDesktopSetup(host: Host, plugin: Plugin, invite: () => vo
             if (setup.pending && !setup.count && !(await keyValueDB.kvDB.get(PENDING_PAIR)))
                 void setup
                     .initialise("")
-                    .catch(() => API.addLog($msg("DeepSpeak.RetryInit"), LOG_LEVEL_NOTICE, "797705"));
+                    .catch(() => API.addLog($msg("LocalRelay.RetryInit"), LOG_LEVEL_NOTICE, "797705"));
         }
         return true;
     }, OBSIDIAN_LAYOUT_PRIORITY.readPairing - 1);

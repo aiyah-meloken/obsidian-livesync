@@ -2,7 +2,7 @@ import { $msg } from "@/common/translation";
 import { delay } from "octagonal-wheels/promises";
 import type { JournalSyncCore } from "@vrtmrz/livesync-commonlib/compat/replication/journal/JournalSyncCore";
 import type { ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage } from "@/common/core/settings/localRelay";
 import type { LocalCopy } from "./offline";
 
 const phases = ["empty", "busy", "building", "sealed", "prepared", "committed", "active", "aborted"] as const;
@@ -85,7 +85,7 @@ export class JournalTransport {
         settings: ObsidianLiveSyncSettings,
         private options: PairingOptions
     ) {
-        if (!isDeepSpeakStorage(settings)) throw new Error("Select a local 2ecf8f connection first.");
+        if (!isLocalRelayStorage(settings)) throw new Error("Select a local 2ecf8f connection first.");
         this.settings = settings;
     }
     log(message: string, summary = false) {
@@ -93,7 +93,7 @@ export class JournalTransport {
         this.lastMessage = message;
     }
     check() {
-        if (this.options.signal?.aborted) throw new Error($msg("DeepSpeak.Paused"));
+        if (this.options.signal?.aborted) throw new Error($msg("LocalRelay.Paused"));
     }
     async read(key: string) {
         const result = await this.client.storage.downloadWithResult(key, true);
@@ -134,10 +134,10 @@ export class JournalTransport {
         for (;;) {
             this.check();
             const s = await this.state();
-            if (s.phase === "aborted") throw new Error($msg("DeepSpeak.Cancelled"));
+            if (s.phase === "aborted") throw new Error($msg("LocalRelay.Cancelled"));
             if (s.received.includes("cancel") && s.role === "A" && s.phase !== "committed" && s.phase !== "active") {
                 await this.notice("abort");
-                throw new Error($msg("DeepSpeak.RemoteCancelled"));
+                throw new Error($msg("LocalRelay.RemoteCancelled"));
             }
             // An error only describes a failed attempt to verify the first
             // summary. A later summary is independently authenticated by get().
@@ -146,10 +146,10 @@ export class JournalTransport {
                 !s.received.includes("summary") &&
                 !["committed", "active"].includes(s.phase)
             )
-                throw new Error($msg("DeepSpeak.PeerError"));
+                throw new Error($msg("LocalRelay.PeerError"));
             if (ready(s)) return s;
             this.log(what);
-            if (Date.now() >= end) throw new Error($msg("DeepSpeak.Timeout"));
+            if (Date.now() >= end) throw new Error($msg("LocalRelay.Timeout"));
             await delay(350);
         }
     }
@@ -167,7 +167,7 @@ export class JournalTransport {
         try {
             return openPayload(key, await this.client.decryptDownloaded(key, data, this.settings));
         } catch {
-            throw new MessageVerificationError($msg("DeepSpeak.KeyError"));
+            throw new MessageVerificationError($msg("LocalRelay.KeyError"));
         }
     }
     async get<T>(kind: string, remote = true): Promise<T> {

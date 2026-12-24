@@ -84,10 +84,10 @@ export type OutroAskUserModeResultType =
     | typeof TYPE_COMPATIBLE_EXISTING
     | typeof TYPE_CANCELLED;
 
-export type DeepSpeakCopiesChoice = "pair-existing" | "ordinary" | typeof TYPE_CANCELLED;
-export type DeepSpeakCopiesData = { role: "A" | "B"; encrypted: boolean; enableUnencryptedContent: boolean };
-export type DeepSpeakProgressResult = "paired" | "released" | typeof TYPE_CANCELLED;
-export type DeepSpeakProgressData = {
+export type LocalRelayCopiesChoice = "pair-existing" | "ordinary" | typeof TYPE_CANCELLED;
+export type LocalRelayCopiesData = { role: "A" | "B"; encrypted: boolean; enableUnencryptedContent: boolean };
+export type LocalRelayProgressResult = "paired" | "released" | typeof TYPE_CANCELLED;
+export type LocalRelayProgressData = {
     cancelling: boolean;
     run: (
         cancel: boolean,

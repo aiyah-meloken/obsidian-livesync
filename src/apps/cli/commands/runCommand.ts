@@ -14,7 +14,7 @@ import {
 import { stripAllPrefixes } from "@vrtmrz/livesync-commonlib/compat/string_and_binary/path";
 import { isFetchCommand, type CLICommandContext, type CLIOptions } from "./types";
 import { ExistingCopyState } from "@/apps/cli/runtimeState";
-import { startPairing, cancelBeforeCommit } from "@/serviceFeatures/deepSpeak/pairing";
+import { startPairing, cancelBeforeCommit } from "@/serviceFeatures/localRelay/pairing";
 import { runFetchCommand } from "./fetch";
 import { getForceRequirementError, toArrayBuffer, toDatabaseRelativePath } from "./utils";
 import { collectPeers, openP2PHost, parseTimeoutSeconds, syncWithPeer } from "./p2p";

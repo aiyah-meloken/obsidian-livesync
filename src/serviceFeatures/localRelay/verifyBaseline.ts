@@ -6,7 +6,7 @@ import {
     escapeNewLineFromString,
     unescapeNewLineFromString,
 } from "@vrtmrz/livesync-commonlib/compat/common/utils";
-import { commitment, sha256, type Manifest } from "@/common/core/replication/deepSpeak/manifest";
+import { commitment, sha256, type Manifest } from "@/common/core/replication/localRelay/manifest";
 
 const leafEncoder = new TextEncoder();
 const leafDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

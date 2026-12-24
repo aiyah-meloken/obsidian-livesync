@@ -91,7 +91,7 @@ it("cancels a killed seed build by deleting only the marked session Pouch", asyn
     };
     staging.open.mockReturnValue(scratch);
     await h.archive.forget(aborted);
-    expect(staging.open).toHaveBeenCalledWith("ds-bootstrap-" + session.local);
+    expect(staging.open).toHaveBeenCalledWith("4a89bb" + session.local);
     expect(scratch.destroy).toHaveBeenCalledOnce();
     scratch.get.mockResolvedValue({ owner: "foreign" });
     await expect(h.archive.forget(aborted)).rejects.toThrow();

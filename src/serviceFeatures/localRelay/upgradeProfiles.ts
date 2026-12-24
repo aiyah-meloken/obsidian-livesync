@@ -1,7 +1,7 @@
 import { ConnectionStringParser } from "@vrtmrz/livesync-commonlib/compat/common/ConnectionString";
 import type { ObsidianLiveSyncSettings, BucketSyncSetting } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { deepSpeakConnection, legacyProfile, privateProfile } from "@/common/core/settings/deepSpeak";
+import { localRelayConnection, legacyProfile, privateProfile } from "@/common/core/settings/localRelay";
 
 // JournalSyncCore 0.11.0 uses this exact key. Copy before publishing the new
 // profile. A failed settings write leaves the source usable on the next launch.
@@ -29,7 +29,7 @@ export async function upgradeProfiles(
         return next;
     };
     for (const [id, profile] of Object.entries(remoteConfigurations)) {
-        const before = deepSpeakConnection(profile.uri);
+        const before = localRelayConnection(profile.uri);
         if (!before || !legacyProfile(before)) continue;
         const fields = await copy(before);
         remoteConfigurations[id] = {

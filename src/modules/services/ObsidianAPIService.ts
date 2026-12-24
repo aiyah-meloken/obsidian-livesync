@@ -8,7 +8,7 @@ import { requestUrl, type RequestUrlParam } from "@/deps";
 import { RemoteRequestError } from "@vrtmrz/livesync-commonlib/compat/common/LSError";
 import { compatGlobal } from "@vrtmrz/livesync-commonlib/compat/common/coreEnvFunctions";
 import { RemoteTypes } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage } from "@/common/core/settings/localRelay";
 import { createNativeRequestHeaders } from "./nativeRequestHeaders";
 // All Services will be migrated to be based on Plain Services, not Injectable Services.
 // This is a migration step.
@@ -31,7 +31,7 @@ export class ObsidianAPIService extends InjectableAPIService<ObsidianServiceCont
         if (super.isOnline) return true;
         // Loopback works without a network adapter. A stopped listener still fails the actual request.
         const settings = this.context.liveSyncPlugin?.core?.services.setting.currentSettings();
-        return settings?.remoteType === RemoteTypes.REMOTE_MINIO && isDeepSpeakStorage(settings);
+        return settings?.remoteType === RemoteTypes.REMOTE_MINIO && isLocalRelayStorage(settings);
     }
 
     getCustomFetchHandler(): ObsHttpHandler {
@@ -82,7 +82,7 @@ export class ObsidianAPIService extends InjectableAPIService<ObsidianServiceCont
 
     override getPlatform(): string {
         const selected = this.context.liveSyncPlugin?.core?.services.setting.currentSettings();
-        if (selected?.remoteType === RemoteTypes.REMOTE_MINIO && isDeepSpeakStorage(selected)) return selected.region;
+        if (selected?.remoteType === RemoteTypes.REMOTE_MINIO && isLocalRelayStorage(selected)) return selected.region;
         if (Platform.isAndroidApp) {
             return "android-app";
         } else if (Platform.isIosApp) {

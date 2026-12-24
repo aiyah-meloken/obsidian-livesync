@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import { ConnectionStringParser } from "@vrtmrz/livesync-commonlib/compat/common/ConnectionString";
 import { DEFAULT_SETTINGS, REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { isDeepSpeakStorage, privateProfile } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage, privateProfile } from "@/common/core/settings/localRelay";
 import { upgradeProfiles, checkpointKey } from "./upgradeProfiles";
 import { privateMilestone } from "@/common/core/replication/privateJournal";
 
@@ -25,7 +25,7 @@ it("changes only local profiles, carries the exact checkpoint over and retries a
         activeConfigurationId: "working",
         remoteConfigurations: {
             working: {
-                name: "DeepSpeak",
+                name: "Legacy",
                 id: "working",
                 uri: ConnectionStringParser.serialize({ type: "s3", settings: legacy }),
                 isEncrypted: false,
@@ -35,7 +35,7 @@ it("changes only local profiles, carries the exact checkpoint over and retries a
     const cp = { lastLocalSeq: 710, knownIDs: new Set(["z"]), receivedFiles: new Set(["a"]) };
     const source = checkpointKey(current);
     const next = { ...legacy, ...(await privateProfile(legacy.secretKey)) };
-    expect(isDeepSpeakStorage(next)).toBe(true);
+    expect(isLocalRelayStorage(next)).toBe(true);
     expect(next.bucket).not.toBe((await privateProfile("y".repeat(48))).bucket);
     const db = new Map<string, unknown>([[source, cp]]);
     const store = {

@@ -15,7 +15,7 @@ import {
     getObjectStorageReplicatorConfigurationIdentity,
 } from "@/common/core/replication/configurationIdentity";
 import { $msg } from "@/common/translation";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage } from "@/common/core/settings/localRelay";
 import { labels } from "@/common/core/replication/privateJournal";
 import { OPEN_JOINED_DEVICES } from "./joinedDevices/command";
 import { differentDeviceVersions, joinedDevicesView } from "./joinedDevices/view";
@@ -152,7 +152,7 @@ export function useJoinedDevicesFeature(host: JoinedDevicesHost, notices: Obsidi
                 return withOwnedRemoteResource(resource, async (ownedResource) => {
                     assertCurrent();
                     const snapshot = await ownedResource.read();
-                    if (settings.remoteType === REMOTE_MINIO && isDeepSpeakStorage(settings)) {
+                    if (settings.remoteType === REMOTE_MINIO && isLocalRelayStorage(settings)) {
                         const mask = async (device: { id: string }) => {
                             const label = await labels(device.id);
                             return {

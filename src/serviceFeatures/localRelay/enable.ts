@@ -1,6 +1,6 @@
 import type { NecessaryServices } from "@vrtmrz/livesync-commonlib/compat/interfaces/ServiceModule";
 import { REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage, permitsJournal } from "@/common/core/settings/localRelay";
 
 /** Hold only this plug-in's unconfigured startup. The ordinary lifecycle is entered once. */
 export class FirstRun {
@@ -52,7 +52,7 @@ export class EnableSync {
         return this.services.setting.currentSettings();
     }
     private get selected() {
-        return this.settings.remoteType === REMOTE_MINIO && isDeepSpeakStorage(this.settings);
+        return this.settings.remoteType === REMOTE_MINIO && isLocalRelayStorage(this.settings);
     }
     get enabled() {
         return !!(this.settings.syncOnSave || this.settings.periodicReplication);

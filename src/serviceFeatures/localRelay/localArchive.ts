@@ -4,12 +4,12 @@ import type { FilePath, ObsidianLiveSyncSettings } from "@vrtmrz/livesync-common
 import { VERSIONING_DOCID } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { readContent } from "@vrtmrz/livesync-commonlib/compat/common/utils";
 import { JournalSyncCore } from "@vrtmrz/livesync-commonlib/compat/replication/journal/JournalSyncCore";
-import { type Manifest, sha256 } from "@/common/core/replication/deepSpeak/manifest";
+import { type Manifest, sha256 } from "@/common/core/replication/localRelay/manifest";
 import type { PairingState, JournalTransport } from "./journalTransport";
 import { scan, readVerified, type ScanHost } from "./scan";
 import type { InitialTimes } from "./initialEntries";
 import { prepareSeed, type LocalCopy } from "./offline";
-import { openIsolated, recordId } from "./isolated";
+import { openIsolated, previousRecordId, recordId } from "./isolated";
 import { verifyBaseline } from "./verifyBaseline";
 
 type Environment = ConstructorParameters<typeof JournalSyncCore>[2];
@@ -86,10 +86,12 @@ export class LocalArchive {
     }
     private idFor = (path: string) => this.host.services.path.path2id(path as FilePath);
     async snapshot() {
-        try {
-            return await this.records.get(recordId);
-        } catch (e) {
-            if ((e as { status: number }).status !== 404) throw e;
+        for (const id of [recordId, previousRecordId]) {
+            try {
+                return await this.records.get(id);
+            } catch (e) {
+                if ((e as { status: number }).status !== 404) throw e;
+            }
         }
     }
     async forget(s: PairingState) {
@@ -136,7 +138,7 @@ export class LocalArchive {
             (i) => {
                 this.wire.check();
                 if (i % 250 === 0)
-                    this.wire.log($msg("DeepSpeak.Build", { COUNT: String(i), TOTAL: String(times.length) }));
+                    this.wire.log($msg("LocalRelay.Build", { COUNT: String(i), TOTAL: String(times.length) }));
             },
             copy
         );
@@ -169,7 +171,7 @@ export class LocalArchive {
         }
         // Validate the actual encrypted, compressed output before either
         // side commits. The receiver has no live files or durable cursors.
-        this.wire.log($msg("DeepSpeak.Trial"));
+        this.wire.log($msg("LocalRelay.Trial"));
         const trial = await openIsolated(this.host, this.settings, local, owner);
         try {
             if (trial.occupied) throw new Error("Expected an empty trial database.");
@@ -187,7 +189,7 @@ export class LocalArchive {
         const digest = await sha256(utf8.encode(hashes.join("")));
         // Persist the snapshot before seal. A lost response is recoverable on either side.
         await this.records.put({
-            _id: recordId,
+            _id: previous?._id ?? recordId,
             ...(previous ? { _rev: previous._rev } : {}),
             owner,
             local,

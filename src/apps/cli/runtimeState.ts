@@ -70,7 +70,10 @@ export class ExistingCopyState {
         private readonly vaultPath: string,
         settingsPath: string
     ) {
-        this.markerPath = path.join(databasePath, ".livesync", "deepspeak-pairing.json");
+        const previous = path.join(databasePath, ".livesync", "deepspeak-pairing.json");
+        const current = path.join(databasePath, ".livesync", "238ceb.json");
+        if (fs.existsSync(previous) && fs.existsSync(current)) throw new Error("Conflicting local setup records.");
+        this.markerPath = fs.existsSync(previous) ? previous : current;
         this.binding = sha256Hex(JSON.stringify([databasePath, vaultPath, settingsPath]));
     }
     private read() {

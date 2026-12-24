@@ -1,4 +1,4 @@
-import { localProfile, randomLabel } from "@/common/core/settings/deepSpeak";
+import { localProfile, randomLabel } from "@/common/core/settings/localRelay";
 import {
     analyseDatabaseIntegrity,
     analyseDatabaseUsage,

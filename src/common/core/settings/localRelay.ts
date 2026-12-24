@@ -5,13 +5,16 @@ import {
     type BucketSyncSetting,
 } from "@vrtmrz/livesync-commonlib/compat/common/types";
 
+// Kept for pre-upgrade profile recognition and checkpoint migration only.
+const priorAccount = "deepspeak";
+
 /** The same local profile is recognised on import and after LiveSync reloads its settings. */
-export function isDeepSpeakStorage(settings: BucketSyncSetting): boolean {
+export function isLocalRelayStorage(settings: BucketSyncSetting): boolean {
     const port = /^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})$/.exec(settings.endpoint)?.[1];
     return (
         Number(port) >= 1024 &&
         Number(port) <= 65535 &&
-        ((settings.accessKey === "deepspeak" && settings.bucket === "deepspeak" && settings.region === "us-east-1") ||
+        ((settings.accessKey === priorAccount && settings.bucket === priorAccount && settings.region === "us-east-1") ||
             (settings.accessKey === "f63efc" &&
                 /^e[a-f0-9]{8}$/.test(settings.bucket) &&
                 /^c[a-f0-9]{8}$/.test(settings.region))) &&
@@ -23,22 +26,22 @@ export function isDeepSpeakStorage(settings: BucketSyncSetting): boolean {
     );
 }
 
-export function deepSpeakConnection(input: string): BucketSyncSetting | undefined {
+export function localRelayConnection(input: string): BucketSyncSetting | undefined {
     try {
         const parsed = ConnectionStringParser.parse(input.trim());
-        if (parsed.type === "s3" && isDeepSpeakStorage(parsed.settings)) return parsed.settings;
+        if (parsed.type === "s3" && isLocalRelayStorage(parsed.settings)) return parsed.settings;
     } catch {
         // A parser exception may contain the connection secret.
     }
 }
 
 export function permitsJournal(settings: ObsidianLiveSyncSettings) {
-    if (settings.remoteType !== REMOTE_MINIO || !isDeepSpeakStorage(settings)) return true;
+    if (settings.remoteType !== REMOTE_MINIO || !isLocalRelayStorage(settings)) return true;
     return settings.encrypt && !!settings.passphrase?.trim() && !settings.acceptUnencryptedContent;
 }
 
 export function legacyProfile(settings: BucketSyncSetting) {
-    return isDeepSpeakStorage(settings) && settings.accessKey === "deepspeak";
+    return isLocalRelayStorage(settings) && settings.accessKey === priorAccount;
 }
 
 // A high-entropy, installation-specific local credential is already shared with
@@ -51,7 +54,7 @@ export async function privateProfile(secret: string) {
 }
 
 export function localProfile(s?: ObsidianLiveSyncSettings) {
-    return s?.remoteType === REMOTE_MINIO && isDeepSpeakStorage(s);
+    return s?.remoteType === REMOTE_MINIO && isLocalRelayStorage(s);
 }
 export function randomLabel() {
     return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");

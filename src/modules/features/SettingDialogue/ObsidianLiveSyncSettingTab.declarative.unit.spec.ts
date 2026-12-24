@@ -437,7 +437,7 @@ describe("ObsidianLiveSyncSettingTab native page lifecycle", () => {
         expect(collectPages(definitions).some(({ name }) => name.endsWith(" Setup"))).toBe(false);
     });
 
-    it("labels the existing quick setup button for the local DeepSpeak plugin", () => {
+    it("labels the existing quick setup button for the local LocalRelay plugin", () => {
         const tab = createSettingsTab();
         Object.assign(tab.core, { getModule: () => ({ hasDesktopSetup: true }) });
         const group = tab.getSettingDefinitions().find(

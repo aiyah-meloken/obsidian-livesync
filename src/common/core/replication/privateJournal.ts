@@ -1,6 +1,6 @@
 import type { RemoteDBSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { LiveSyncJournalReplicator } from "@vrtmrz/livesync-commonlib/compat/replication/journal/LiveSyncJournalReplicator";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage } from "@/common/core/settings/localRelay";
 
 // Never base a public label on an OS, a human-readable name, or a password.
 // The Journal node ID already has random per-database scope.
@@ -69,7 +69,7 @@ export class PrivateJournal extends LiveSyncJournalReplicator {
     override setupJournalSyncClient(settings: RemoteDBSettings = this.currentSettings) {
         const client = super.setupJournalSyncClient(settings);
         const raw = adapters.get(client.storage);
-        if (isDeepSpeakStorage(settings)) {
+        if (isLocalRelayStorage(settings)) {
             if (!raw) client.storage = privateStorage(client.storage);
         } else if (raw) client.storage = raw;
         return client;
@@ -78,7 +78,7 @@ export class PrivateJournal extends LiveSyncJournalReplicator {
     override async ensureBucketIsCompatible(...args: Check) {
         const [id, range, settings = this.currentSettings, client = this.setupJournalSyncClient(settings), record] =
             args;
-        if (!isDeepSpeakStorage(settings)) return super.ensureBucketIsCompatible(...args);
+        if (!isLocalRelayStorage(settings)) return super.ensureBucketIsCompatible(...args);
         const code = await labels(id);
         const services = this.env.services;
         const view = Object.create(services, {

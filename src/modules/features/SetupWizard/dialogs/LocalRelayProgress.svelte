@@ -5,11 +5,11 @@
     import Decision from "@/modules/services/LiveSyncUI/components/Decision.svelte";
     import UserDecisions from "@/modules/services/LiveSyncUI/components/UserDecisions.svelte";
     import { $msg as msg } from "@/common/translation";
-    import type { DeepSpeakProgressData, DeepSpeakProgressResult } from "./setupDialogTypes";
+    import type { LocalRelayProgressData, LocalRelayProgressResult } from "./setupDialogTypes";
 
     type Props = {
-        setResult: (result: DeepSpeakProgressResult) => void;
-        getInitialData?: () => DeepSpeakProgressData | undefined;
+        setResult: (result: LocalRelayProgressResult) => void;
+        getInitialData?: () => LocalRelayProgressData | undefined;
     };
     const { setResult, getInitialData }: Props = $props();
     let summary = $state("");
@@ -34,9 +34,9 @@
             });
             if (answer === "paired") setResult("paired");
             if (answer === "released") setResult("released");
-            if (answer === "waiting") progress = msg("DeepSpeak.Again");
+            if (answer === "waiting") progress = msg("LocalRelay.Again");
         } catch (error) {
-            progress = error instanceof Error ? error.message : msg("DeepSpeak.Waiting");
+            progress = error instanceof Error ? error.message : msg("LocalRelay.Waiting");
         } finally {
             busy = false;
         }
@@ -48,39 +48,39 @@
     });
 </script>
 
-<DialogHeader title={msg("DeepSpeak.Title")} />
+<DialogHeader title={msg("LocalRelay.Title")} />
 <Guidance>
     {#if summary}<p>{summary}</p>{/if}
-    <div class="deepspeak-status" role="status" aria-live="polite">{progress}</div>
-    {#if busy}<progress class="deepspeak-progress"></progress>{/if}
+    <div class="relay-status" role="status" aria-live="polite">{progress}</div>
+    {#if busy}<progress class="relay-progress"></progress>{/if}
     {#if confirming}
-        <p>{msg("DeepSpeak.Confirm")}</p>
+        <p>{msg("LocalRelay.Confirm")}</p>
     {:else if !answer}
-        <p>{msg("DeepSpeak.Waiting")}</p>
+        <p>{msg("LocalRelay.Waiting")}</p>
     {/if}
 </Guidance>
 <UserDecisions>
     {#if busy}
-        <Decision title={msg("DeepSpeak.Pause")} commit={() => controller?.abort()} />
+        <Decision title={msg("LocalRelay.Pause")} commit={() => controller?.abort()} />
     {:else}
-        <Decision title={msg("DeepSpeak.Resume")} important={true} commit={() => run()} />
+        <Decision title={msg("LocalRelay.Resume")} important={true} commit={() => run()} />
         {#if confirming || answer === "waiting"}
-            <Decision title={msg("DeepSpeak.Release")} destructive={true} commit={() => run(true)} />
+            <Decision title={msg("LocalRelay.Release")} destructive={true} commit={() => run(true)} />
         {:else}
-            <Decision title={msg("DeepSpeak.Cancel")} commit={() => { confirming = true; }} />
+            <Decision title={msg("LocalRelay.Cancel")} commit={() => { confirming = true; }} />
         {/if}
         <Decision title={msg("Close")} commit={() => setResult("cancelled")} />
     {/if}
 </UserDecisions>
 
 <style>
-    .deepspeak-status {
+    .relay-status {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
         max-height: 38vh;
         overflow-y: auto;
     }
-    .deepspeak-progress {
+    .relay-progress {
         width: 100%;
         margin-block-start: var(--size-4-3);
     }

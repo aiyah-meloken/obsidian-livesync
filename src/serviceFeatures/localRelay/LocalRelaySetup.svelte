@@ -44,7 +44,7 @@
         try {
             await fn();
         } catch (e) {
-            error = e instanceof Error ? e.message : msg("DeepSpeak.Paused");
+            error = e instanceof Error ? e.message : msg("LocalRelay.Paused");
         } finally {
             view = snapshot();
         }
@@ -67,30 +67,30 @@
 </script>
 
 <DialogHeader title="2ecf8f" />
-<Guidance title={msg("DeepSpeak.Local")}>
+<Guidance title={msg("LocalRelay.Local")}>
     {#if readOnly}
-        <strong>{msg(view.enabled ? "DeepSpeak.Enabled" : "DeepSpeak.Disabled")}</strong>
-        <p>{msg("DeepSpeak.LocalChanges")}</p>
+        <strong>{msg(view.enabled ? "LocalRelay.Enabled" : "LocalRelay.Disabled")}</strong>
+        <p>{msg("LocalRelay.LocalChanges")}</p>
     {:else if view.count}
-        <div role="status">{msg("DeepSpeak.Prepared", { COUNT: String(view.count) })}</div>
-        {#if view.edits}<small>{msg("DeepSpeak.Changes", { COUNT: String(view.edits) })}</small>{/if}
+        <div role="status">{msg("LocalRelay.Prepared", { COUNT: String(view.count) })}</div>
+        {#if view.edits}<small>{msg("LocalRelay.Changes", { COUNT: String(view.edits) })}</small>{/if}
     {:else if view.building}
-        <div role="status">{msg("DeepSpeak.Check")} {view.progress}</div>
+        <div role="status">{msg("LocalRelay.Check")} {view.progress}</div>
         <progress></progress>
     {:else}
-        <p>{msg("DeepSpeak.LocalHelp")}</p>
+        <p>{msg("LocalRelay.LocalHelp")}</p>
         {#if !view.pending}
-            <InputRow label={msg("DeepSpeak.Password")}>
+            <InputRow label={msg("LocalRelay.Password")}>
                 <Password
                     bind:value={password}
                     name="19f460"
-                    placeholder={msg("DeepSpeak.PasswordHint")}
+                    placeholder={msg("LocalRelay.PasswordHint")}
                     required={true}
                 />
             </InputRow>
         {/if}
         <Decision
-            title={view.pending ? msg("DeepSpeak.RetryInit") : msg("DeepSpeak.Init")}
+            title={view.pending ? msg("LocalRelay.RetryInit") : msg("LocalRelay.Init")}
             disabled={!view.pending && !password.trim()}
             commit={() =>
                 run(async () => {
@@ -102,9 +102,9 @@
     {/if}
     {#if !readOnly && view.pending && !view.building}
         {#if confirming}
-            <p>{msg("DeepSpeak.ResetHelp")}</p>
+            <p>{msg("LocalRelay.ResetHelp")}</p>
             <Decision
-                title={msg("DeepSpeak.Reset")}
+                title={msg("LocalRelay.Reset")}
                 destructive={true}
                 commit={() =>
                     run(async () => {
@@ -123,12 +123,12 @@
                 class="reset"
                 onclick={() => {
                     confirming = true;
-                }}>{msg("DeepSpeak.Reset")}</button
+                }}>{msg("LocalRelay.Reset")}</button
             >
         {/if}
     {/if}
 </Guidance>
-<Guidance title={msg("DeepSpeak.Service")}>
+<Guidance title={msg("LocalRelay.Service")}>
     <div class="endpoint">
         <input
             aria-label="2ecf8f IP:port"
@@ -140,7 +140,7 @@
         />
         {#if !readOnly}
             <Decision
-                title={msg("DeepSpeak.Connect")}
+                title={msg("LocalRelay.Connect")}
                 disabled={!parseAddress(address) || starting}
                 commit={() => run(() => setup.connect(address))}
             />
@@ -149,20 +149,20 @@
     <dl>
         <dt>2ecf8f</dt>
         <dd class:ok={same && view.online}>
-            {!same ? msg("DeepSpeak.Pending") : view.online ? msg("DeepSpeak.Connected") : msg("DeepSpeak.Offline")}
+            {!same ? msg("LocalRelay.Pending") : view.online ? msg("LocalRelay.Connected") : msg("LocalRelay.Offline")}
         </dd>
         <dt>0521f2</dt>
-        <dd class:ok={same && view.relay}>{same && view.relay ? msg("DeepSpeak.Connected") : msg("DeepSpeak.Wait")}</dd>
-        <dt>{msg("DeepSpeak.Peer")}</dt>
-        <dd class:ok={same && view.ready}>{same && view.ready ? msg("DeepSpeak.Ready") : msg("DeepSpeak.Wait")}</dd>
+        <dd class:ok={same && view.relay}>{same && view.relay ? msg("LocalRelay.Connected") : msg("LocalRelay.Wait")}</dd>
+        <dt>{msg("LocalRelay.Peer")}</dt>
+        <dd class:ok={same && view.ready}>{same && view.ready ? msg("LocalRelay.Ready") : msg("LocalRelay.Wait")}</dd>
     </dl>
 </Guidance>
 {#if error}<p role="alert">{error}</p>{/if}
-{#if !readOnly}<p>{msg("DeepSpeak.Begin")}</p>{/if}
+{#if !readOnly}<p>{msg("LocalRelay.Begin")}</p>{/if}
 <UserDecisions>
     {#if !readOnly}
         <Decision
-            title={msg("DeepSpeak.Start")}
+            title={msg("LocalRelay.Start")}
             important={true}
             disabled={!same || !view.canStart || confirming || starting}
             commit={() =>
@@ -178,14 +178,14 @@
         />
     {:else}
         <Decision
-            title={msg(view.enabled ? "DeepSpeak.Disable" : "DeepSpeak.Start")}
+            title={msg(view.enabled ? "LocalRelay.Disable" : "LocalRelay.Start")}
             important={!view.enabled}
             disabled={view.changing}
             commit={() => run(() => toggle.set(!view.enabled))}
         />
     {/if}
     {#if readOnly || (!view.pending && !view.building)}
-        <Decision title={msg("DeepSpeak.Other")} commit={() => setResult("other")} />
+        <Decision title={msg("LocalRelay.Other")} commit={() => setResult("other")} />
     {/if}
     <Decision title={msg("Close")} commit={() => setResult("cancelled")} />
 </UserDecisions>

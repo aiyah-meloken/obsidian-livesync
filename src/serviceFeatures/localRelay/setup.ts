@@ -5,17 +5,17 @@ import {
 } from "@vrtmrz/livesync-commonlib/compat/common/models/redflag.const";
 import type { ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/models/setting.const";
-import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
-import { commitment } from "@/common/core/replication/deepSpeak/manifest";
+import { isLocalRelayStorage, permitsJournal } from "@/common/core/settings/localRelay";
+import { commitment } from "@/common/core/replication/localRelay/manifest";
 import type { PairingHost } from "./localArchive";
 import { checkedState } from "./journalTransport";
 import { scopeKey } from "./scan";
 
-export const PENDING_PAIR = "deepspeak-pairing-v1";
+export const PENDING_PAIR = "238ceb";
 
 /** The state probe is read-only. In particular B cannot initialise a new security seed. */
 export async function inspectPairing(host: PairingHost, settings: ObsidianLiveSyncSettings) {
-    if (settings.remoteType !== REMOTE_MINIO || !isDeepSpeakStorage(settings)) return;
+    if (settings.remoteType !== REMOTE_MINIO || !isLocalRelayStorage(settings)) return;
     const storage = new MinioStorageAdapter(settings, host);
     try {
         const result = await storage.downloadWithResult("_ds1-state", true);
@@ -51,7 +51,7 @@ export async function schedulePairing(
         current.localDatabaseIdentity ||
         current.suspendFileWatching ||
         current.suspendParseReplicationResult ||
-        !isDeepSpeakStorage(preview) ||
+        !isLocalRelayStorage(preview) ||
         !preview.activeConfigurationId ||
         !permitsJournal(preview) ||
         (await keyValueDB.kvDB.get(PENDING_PAIR))

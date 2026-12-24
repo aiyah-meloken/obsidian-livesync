@@ -5,7 +5,7 @@ import {
     type EncryptionSettings,
 } from "@vrtmrz/livesync-commonlib/settings";
 import type { BucketSyncSetting } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { isDeepSpeakStorage, privateProfile } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage, privateProfile } from "@/common/core/settings/localRelay";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 export const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -50,7 +50,7 @@ export async function readConnection(
     };
     const { role, ready, relay } = info;
     if (
-        !isDeepSpeakStorage(storage) ||
+        !isLocalRelayStorage(storage) ||
         typeof info.key !== "string" ||
         (role !== "A" && role !== "B") ||
         typeof relay !== "boolean" ||

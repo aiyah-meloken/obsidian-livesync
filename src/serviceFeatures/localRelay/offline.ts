@@ -1,17 +1,17 @@
 import { readContent } from "@vrtmrz/livesync-commonlib/compat/common/utils";
 import type { FilePath } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { commitment, type FileRecord, type Manifest } from "@/common/core/replication/deepSpeak/manifest";
+import { commitment, type FileRecord, type Manifest } from "@/common/core/replication/localRelay/manifest";
 import { storeInitialFile, type InitialTimes } from "./initialEntries";
 import { openIsolated } from "./isolated";
 import type { PairingHost } from "./localArchive";
 import { readVerified, scan, scopeKey } from "./scan";
 import { verifyBaseline } from "./verifyBaseline";
 
-export const LOCAL_COPY = "deepspeak-local-copy-v1";
+export const LOCAL_COPY = "d14cea";
 export type LocalCopy = { id: string; owner: string; manifest?: Manifest; proof?: string };
 
 async function binding(host: PairingHost, id: string, s = host.services.setting.currentSettings()) {
-    if (!s.encrypt || !s.passphrase || !s.idDerivationKey || !/^offline-[0-9a-f]{32}$/.test(id))
+    if (!s.encrypt || !s.passphrase || !s.idDerivationKey || !/^(?:offline-|a91b50)[0-9a-f]{32}$/.test(id))
         throw new Error("Invalid local copy settings.");
     return commitment([id, host.services.vault.vaultName(), await scopeKey(s), s.idDerivationKey]);
 }
@@ -39,7 +39,7 @@ export async function initialiseCopy(
     progress: (done: number, total: number) => void
 ) {
     if (previous?.manifest) return previous;
-    const id = previous?.id ?? "offline-" + crypto.randomUUID().replace(/-/g, "");
+    const id = previous?.id ?? "a91b50" + crypto.randomUUID().replace(/-/g, "");
     const copy = previous ?? { id, owner: await binding(host, id) };
     if (!previous) await save(copy);
     let stage = await open(host, copy);

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createCipheriv } from "node:crypto";
 import { deriveIdKey } from "@vrtmrz/livesync-commonlib/settings";
-import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
+import { isLocalRelayStorage, permitsJournal } from "@/common/core/settings/localRelay";
 import { parseAddress, readConnection, nativeEncryption } from "./client";
 import { createNewVaultSettings } from "@/common/core/settings/newVaultSettings";
 import { REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/types";
@@ -42,7 +42,7 @@ it("authenticates local storage independently of relay and peer status", async (
     ]) {
         const view = await readConnection(address, nonce, reply(relay, ready), key);
         expect(view).toMatchObject({ role: "B", relay, ready });
-        expect(isDeepSpeakStorage(view.storage)).toBe(true);
+        expect(isLocalRelayStorage(view.storage)).toBe(true);
         expect(view.storage.endpoint).toBe("http://" + address);
         expect(view.storage.secretKey).toBe(secret);
     }
@@ -65,7 +65,7 @@ it("keeps native E2EE and derives the same independent ID key on both computers"
     expect(encryption.idDerivationKey).not.toBe((await nativeEncryption("other")).idDerivationKey);
     await expect(nativeEncryption("  ")).rejects.toThrow();
 });
-it("does not release an unencrypted Journal through DeepSpeak or change ordinary Object Storage", async () => {
+it("does not release an unencrypted Journal through LocalRelay or change ordinary Object Storage", async () => {
     const { storage } = await readConnection(address, nonce, reply(), key);
     const s = {
         ...createNewVaultSettings(),

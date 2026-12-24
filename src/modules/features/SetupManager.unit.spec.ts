@@ -1,5 +1,5 @@
 import { MinioStorageAdapter } from "@vrtmrz/livesync-commonlib/compat/replication/journal/objectstore/MinioStorageAdapter";
-import { deepSpeakConnection } from "@/common/core/settings/deepSpeak";
+import { localRelayConnection } from "@/common/core/settings/localRelay";
 import { MemoryValueStore } from "@vrtmrz/value-store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -23,7 +23,7 @@ import OutroExistingUser from "./SetupWizard/dialogs/OutroExistingUser.svelte";
 import OutroNewUser from "./SetupWizard/dialogs/OutroNewUser.svelte";
 import UseSetupURI from "./SetupWizard/dialogs/UseSetupURI.svelte";
 
-vi.mock("./SetupWizard/dialogs/DeepSpeakCopies.svelte", () => ({ default: {} }));
+vi.mock("./SetupWizard/dialogs/LocalRelayCopies.svelte", () => ({ default: {} }));
 vi.mock("./SetupWizard/dialogs/Intro.svelte", () => ({ default: {} }));
 vi.mock("./SetupWizard/dialogs/SelectMethodNewUser.svelte", () => ({ default: {} }));
 vi.mock("./SetupWizard/dialogs/SelectMethodExisting.svelte", () => ({ default: {} }));
@@ -203,7 +203,7 @@ describe("SetupManager", () => {
         const open = vi.fn(async () => "cancelled" as const);
         manager.firstRunPanel = open;
         Object.assign(setting.settings, {
-            ...deepSpeakConnection(
+            ...localRelayConnection(
                 "sls+s3://deepspeak:" +
                     "x".repeat(48) +
                     "@127.0.0.1:18765/?endpoint=http%3A%2F%2F127.0.0.1%3A18765&bucket=deepspeak&region=us-east-1&pathStyle=true&useProxy=true"
@@ -222,10 +222,10 @@ describe("SetupManager", () => {
     });
 
     it.each([UserMode.ExistingUser, UserMode.NewUser])(
-        "offers matching-copy setup on a fresh DeepSpeak endpoint for %s",
+        "offers matching-copy setup on a fresh LocalRelay endpoint for %s",
         async (mode) => {
             const { manager, setting, dialogManager, core } = createSetupManager();
-            const profile = deepSpeakConnection(
+            const profile = localRelayConnection(
                 "sls+s3://deepspeak:" +
                     "x".repeat(48) +
                     "@127.0.0.1:18765/?endpoint=http%3A%2F%2F127.0.0.1%3A18765&bucket=deepspeak&region=us-east-1&pathStyle=true&useProxy=true"
@@ -270,7 +270,7 @@ describe("SetupManager", () => {
                 remoteType: REMOTE_MINIO,
                 pathNormalizationVersion: 1,
             });
-            expect(core.services.keyValueDB.kvDB.get("deepspeak-pairing-v1")).toMatch(/^setup-[0-9a-f]{64}$/);
+            expect(core.services.keyValueDB.kvDB.get("238ceb")).toMatch(/^setup-[0-9a-f]{64}$/);
             expect(core.services.appLifecycle.performRestart).not.toHaveBeenCalled();
         }
     );

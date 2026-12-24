@@ -1,6 +1,6 @@
 import { useP2PSettingsPreparation } from "@/serviceFeatures/useP2PSettingsPreparation";
 import { NodeServiceContext, NodeServiceHub } from "./services/NodeServiceHub";
-import { permitsJournal } from "@/common/core/settings/deepSpeak";
+import { permitsJournal } from "@/common/core/settings/localRelay";
 import { LiveSyncBaseCore } from "@/LiveSyncBaseCore";
 import { initialiseServiceModulesCLI } from "./serviceModules/CLIServiceModules";
 import {
@@ -96,7 +96,7 @@ Commands:
     p2p-sync <peer> <timeout>
                             Sync with the specified peer-id or peer-name
     p2p-host                Start P2P host mode and wait until interrupted
-    pair-existing [cancel]  Pair two existing copies through DeepSpeak (--vault required) or cancel an uncommitted pairing
+    pair-existing [cancel]  Pair two existing copies through 2ecf8f (--vault required) or cancel an uncommitted pairing
     rebuild                 Rebuild local and remote databases from the selected Vault (requires --force)
     fetch                   Replace the local database with remote state and reflect it to the Vault (requires --force)
     fetch-fast              Stream CouchDB changes into a fresh local database and reflect it to the Vault (requires --force)
@@ -751,7 +751,7 @@ export async function main(
             }
         }
         if (!permitsJournal(core.services.setting.currentSettings()))
-            throw new Error("Enable LiveSync end-to-end encryption before using a DeepSpeak Journal.");
+            throw new Error("Enable LiveSync end-to-end encryption before using the 2ecf8f Journal.");
         pairing.prepare(options);
         const settingsAfterLoadText = latestPreparedSettingsText
             ? preserveStoredSetting(latestPreparedSettingsText, originalSettingsText, "useIndexedDBAdapter")

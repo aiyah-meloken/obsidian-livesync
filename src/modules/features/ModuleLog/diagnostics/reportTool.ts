@@ -1,4 +1,4 @@
-import { localProfile, randomLabel } from "@/common/core/settings/deepSpeak";
+import { localProfile, randomLabel } from "@/common/core/settings/localRelay";
 import { redactTurnSettingsForReport } from "@/common/core/settings/turnPrivacy";
 import { REMOTE_COUCHDB, REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/models/setting.const";
 import { DEFAULT_SETTINGS, type ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/settings";

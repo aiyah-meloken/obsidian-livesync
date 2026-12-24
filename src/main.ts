@@ -36,8 +36,8 @@ import { enableI18nFeature } from "./serviceFeatures/onLayoutReady/enablei18n.ts
 import { useOfflineScanner } from "@vrtmrz/livesync-commonlib/compat/serviceFeatures/offlineScanner";
 import { useRemoteConfiguration } from "@vrtmrz/livesync-commonlib/compat/serviceFeatures/remoteConfig";
 import { useCheckRemoteSize } from "@vrtmrz/livesync-commonlib/compat/serviceFeatures/checkRemoteSize";
-import { registerDeepSpeakPairing } from "./serviceFeatures/deepSpeak/startup";
-import { installDesktopSetup } from "./serviceFeatures/deepSpeak/desktop";
+import { registerLocalRelayPairing } from "./serviceFeatures/localRelay/startup";
+import { installDesktopSetup } from "./serviceFeatures/localRelay/desktop";
 import { useRedFlagFeatures } from "./serviceFeatures/redFlag.ts";
 import { useSetupProtocolFeature } from "./serviceFeatures/setupObsidian/setupProtocol.ts";
 import { useSetupQRCodeFeature } from "@/serviceFeatures/setupObsidian/qrCode";
@@ -262,7 +262,7 @@ export default class ObsidianLiveSyncPlugin extends Plugin {
                     createObsidianCompatibilityReviewUi(core.confirm)
                 );
                 useStartupLifecycleFeature(core, {
-                    configured: registerDeepSpeakPairing(core, desktop?.firstRun),
+                    configured: registerLocalRelayPairing(core, desktop?.firstRun),
                     inviteToOnboarding: () => showOnboardingInvitation(core, setupManager),
                     waitForCompatibilityReview: () => compatibilityReview.openReview(),
                 });

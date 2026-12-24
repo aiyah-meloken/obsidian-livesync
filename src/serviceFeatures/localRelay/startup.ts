@@ -2,23 +2,41 @@ import { LOG_LEVEL_NOTICE } from "octagonal-wheels/common/logger";
 import { encodeIdentity, readPouchIdentity } from "@vrtmrz/livesync-commonlib/compat/pouchdb/localDatabaseIdentity";
 import type { NecessaryServices } from "@vrtmrz/livesync-commonlib/compat/interfaces/ServiceModule";
 import { OBSIDIAN_LAYOUT_PRIORITY } from "@/serviceFeatures/obsidianLayoutPriority";
-import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
-import DeepSpeakProgress from "@/modules/features/SetupWizard/dialogs/DeepSpeakProgress.svelte";
+import { isLocalRelayStorage, permitsJournal } from "@/common/core/settings/localRelay";
+import LocalRelayProgress from "@/modules/features/SetupWizard/dialogs/LocalRelayProgress.svelte";
 import type {
-    DeepSpeakProgressData,
-    DeepSpeakProgressResult,
+    LocalRelayProgressData,
+    LocalRelayProgressResult,
 } from "@/modules/features/SetupWizard/dialogs/setupDialogTypes";
 import { checkScheduledRecovery, profileBinding, PENDING_PAIR } from "./setup";
 import type { PairingHost } from "./localArchive";
 import { cancelBeforeCommit, resumePairing } from "./pairing";
 import { checkCopy, discardCopy, LOCAL_COPY, type LocalCopy } from "./offline";
 
+import { ADDRESS } from "./firstSetup";
 import type { FirstRun } from "./enable";
 import { $msg } from "@/common/translation";
 type Host = PairingHost & NecessaryServices<"control", never>;
 
+// These keys are scoped to the current Vault. Persist first so an interrupted
+// upgrade cannot lose an offline copy or a pending reservation.
+export async function upgradeLocalKeys(store: Host["services"]["keyValueDB"]["kvDB"]) {
+    for (const [oldKey, key] of [
+        ["deepspeak-local-address-v1", ADDRESS],
+        ["deepspeak-local-copy-v1", LOCAL_COPY],
+        ["deepspeak-pairing-v1", PENDING_PAIR],
+    ] as const) {
+        const value = await store.get(oldKey);
+        if (value == null) continue;
+        const current = await store.get(key);
+        if (current == null) await store.set(key, value);
+        else if (JSON.stringify(current) !== JSON.stringify(value)) throw new Error("Conflicting local setup records.");
+        await store.del(oldKey);
+    }
+}
+
 /** Keep the configured-only services idle while the user connects and prepares the Vault. */
-export function registerDeepSpeakPairing(host: Host, firstRun?: FirstRun) {
+export function registerLocalRelayPairing(host: Host, firstRun?: FirstRun) {
     const { appLifecycle, setting, keyValueDB, control, API } = host.services;
     let reservation = "";
     const readIntent = async () => {
@@ -38,6 +56,7 @@ export function registerDeepSpeakPairing(host: Host, firstRun?: FirstRun) {
         return saved.startsWith("setup-") ? saved.slice(6) : saved;
     };
     appLifecycle.onLayoutReady.addHandler(async () => {
+        await upgradeLocalKeys(keyValueDB.kvDB);
         reservation = await readIntent();
         if (!reservation && !setting.currentSettings().isConfigured && firstRun) {
             if (!(await firstRun.wait(false)) || control.hasUnloaded()) return false;
@@ -59,7 +78,7 @@ export function registerDeepSpeakPairing(host: Host, firstRun?: FirstRun) {
                 retry = result !== "released";
             } catch (error) {
                 API.addLog(
-                    error instanceof Error ? error.message : $msg("DeepSpeak.Paused"),
+                    error instanceof Error ? error.message : $msg("LocalRelay.Paused"),
                     LOG_LEVEL_NOTICE,
                     "797705"
                 );
@@ -82,7 +101,7 @@ async function runPairing(host: Host, reservation: string) {
     const binding = await profileBinding(settings);
     const activating = reservation === "activate-" + binding;
     if (
-        !isDeepSpeakStorage(settings) ||
+        !isLocalRelayStorage(settings) ||
         !permitsJournal(settings) ||
         (!activating && reservation !== binding && reservation !== "cancel-" + binding)
     )
@@ -105,8 +124,8 @@ async function runPairing(host: Host, reservation: string) {
         await checkScheduledRecovery(host);
     };
     if (!activating) {
-        let completed: DeepSpeakProgressResult | undefined;
-        const run: DeepSpeakProgressData["run"] = async (cancel, signal, log) => {
+        let completed: LocalRelayProgressResult | undefined;
+        const run: LocalRelayProgressData["run"] = async (cancel, signal, log) => {
             await check();
             await keyValueDB.kvDB.set(PENDING_PAIR, (cancel ? "cancel-" : "") + binding);
             const s = await (cancel ? cancelBeforeCommit : resumePairing)(host, { signal, log, localCopy });
@@ -114,8 +133,8 @@ async function runPairing(host: Host, reservation: string) {
             if (!cancel && s.phase === "active") return (completed = "paired");
             return "waiting";
         };
-        const choice = await UI.dialogManager.openWithExplicitCancel<DeepSpeakProgressResult, DeepSpeakProgressData>(
-            DeepSpeakProgress,
+        const choice = await UI.dialogManager.openWithExplicitCancel<LocalRelayProgressResult, LocalRelayProgressData>(
+            LocalRelayProgress,
             { run, cancelling: reservation === "cancel-" + binding }
         );
         if (control.hasUnloaded() || !completed || choice !== completed) return "paused";

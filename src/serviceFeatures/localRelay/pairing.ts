@@ -12,8 +12,8 @@ import {
     encodeTimes,
     type Manifest,
     type RangeDescriptor,
-} from "@/common/core/replication/deepSpeak/manifest";
-import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
+} from "@/common/core/replication/localRelay/manifest";
+import { isLocalRelayStorage, permitsJournal } from "@/common/core/settings/localRelay";
 import {
     checkedState,
     JournalTransport,
@@ -51,7 +51,7 @@ export function verifySummary(local: Summary, peer: Summary) {
         throw new Error("Invalid file summary.");
     if (peer.node === local.node || peer.database === local.database)
         throw new Error("Each device needs its own new local database.");
-    if (peer.scope !== local.scope) throw new Error($msg("DeepSpeak.Scope"));
+    if (peer.scope !== local.scope) throw new Error($msg("LocalRelay.Scope"));
     return local.root === peer.root && local.count === peer.count && local.bytes === peer.bytes;
 }
 
@@ -89,7 +89,7 @@ async function differences(wire: JournalTransport, manifest: Manifest): Promise<
         if (new TextEncoder().encode(JSON.stringify(local)).length > 24000)
             throw new Error("The differing paths exceed the comparison limit.");
         await wire.send(kind, { prefix, range: local });
-        await wire.waitFor($msg("DeepSpeak.Compare"), (s) => s.received.includes(kind));
+        await wire.waitFor($msg("LocalRelay.Compare"), (s) => s.received.includes(kind));
         const remote = await wire.get<{ prefix: string; range: RangeDescriptor }>(kind);
         if (remote.prefix !== prefix || !remote.range) throw new Error("Invalid comparison range.");
         const peer = remote.range;
@@ -103,19 +103,19 @@ async function differences(wire: JournalTransport, manifest: Manifest): Promise<
         } else {
             const diff = compareLeaves(local, peer);
             const labels = {
-                changed: $msg("DeepSpeak.Changed"),
-                local: $msg("DeepSpeak.OnlyLocal"),
-                peer: $msg("DeepSpeak.OnlyPeer"),
+                changed: $msg("LocalRelay.Changed"),
+                local: $msg("LocalRelay.OnlyLocal"),
+                peer: $msg("LocalRelay.OnlyPeer"),
             };
             for (const reason of ["changed", "local", "peer"] as const)
                 for (const path of diff[reason]) problems.push(labels[reason] + " · " + JSON.stringify(path));
         }
     }
     throw new Error(
-        $msg("DeepSpeak.Diff") +
+        $msg("LocalRelay.Diff") +
             "\n" +
             problems.slice(0, 40).join("\n") +
-            (queue.length || problems.length > 40 ? "\n" + $msg("DeepSpeak.Limit") : "")
+            (queue.length || problems.length > 40 ? "\n" + $msg("LocalRelay.Limit") : "")
     );
 }
 
@@ -128,7 +128,7 @@ async function timeTable(wire: JournalTransport, state: PairingState, manifest: 
         const data = new Uint8Array(await new Response(compressed).arrayBuffer());
         await wire.sendBytes("times", data);
     }
-    if (!a) await wire.waitFor($msg("DeepSpeak.WaitTimes"), (s) => s.received.includes("times"));
+    if (!a) await wire.waitFor($msg("LocalRelay.WaitTimes"), (s) => s.received.includes("times"));
     const bytes = await wire.getBytes("times", !a);
     const result = new Uint8Array(manifest.files.length * 16);
     const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
@@ -159,7 +159,7 @@ async function negotiate(
     const settings = host.services.setting.currentSettings();
     const a = state.role === "A";
     if (state.phase === "building") {
-        wire.log($msg("DeepSpeak.Check"));
+        wire.log($msg("LocalRelay.Check"));
         const manifest = copy?.manifest ?? (await scan(scanner(host)));
         const own = {
             scope,
@@ -169,8 +169,8 @@ async function negotiate(
             count: manifest.files.length,
             bytes: manifest.bytes,
         };
-        wire.log($msg("DeepSpeak.Count", { COUNT: String(own.count), BYTES: String(own.bytes) }), true);
-        if (!a) await wire.waitFor($msg("DeepSpeak.WaitA"), (s) => s.received.includes("summary"));
+        wire.log($msg("LocalRelay.Count", { COUNT: String(own.count), BYTES: String(own.bytes) }), true);
+        if (!a) await wire.waitFor($msg("LocalRelay.WaitA"), (s) => s.received.includes("summary"));
         if (!state.sent.includes("summary")) {
             if (a) {
                 await wire.client.getReplicationPBKDF2Salt(false);
@@ -193,7 +193,7 @@ async function negotiate(
             }
         }
         await wire.send("summary", own);
-        await wire.waitFor($msg("DeepSpeak.WaitSummary"), (s) => s.received.includes("summary"));
+        await wire.waitFor($msg("LocalRelay.WaitSummary"), (s) => s.received.includes("summary"));
         const match = verifySummary(own, await wire.get<Summary>("summary"));
         if (!match) return differences(wire, manifest);
         if (!manifest.files.length) throw new Error("The copies are empty. Use ordinary initialisation.");
@@ -236,18 +236,18 @@ async function finish(
         switch (decision) {
             case "wait":
                 await wire.waitFor(
-                    s.phase === "committed" ? $msg("DeepSpeak.WaitCommitted") : $msg("DeepSpeak.WaitPrepared"),
+                    s.phase === "committed" ? $msg("LocalRelay.WaitCommitted") : $msg("LocalRelay.WaitPrepared"),
                     (next) => next.phase !== s.phase || next.received.length !== s.received.length
                 );
                 break;
             case "abort":
                 await wire.notice("abort");
-                throw new Error($msg("DeepSpeak.RemoteCancelled"));
+                throw new Error($msg("LocalRelay.RemoteCancelled"));
             case "enable":
                 await wire.put("_ds1-enable-" + s.local, "1");
                 break;
             case "adopt":
-                wire.log($msg("DeepSpeak.Restore"));
+                wire.log($msg("LocalRelay.Restore"));
                 await archive.adopt(s, replica.simpleStore, reconcileCompleted);
                 wire.log("Pairing complete. Ordinary synchronisation can resume.");
                 return s;
@@ -259,7 +259,7 @@ async function finish(
 
 async function operate(host: PairingHost, options: PairingOptions, cancel: boolean) {
     const settings = host.services.setting.currentSettings();
-    if (settings.remoteType !== REMOTE_MINIO || !isDeepSpeakStorage(settings))
+    if (settings.remoteType !== REMOTE_MINIO || !isLocalRelayStorage(settings))
         throw new Error("Select a local 2ecf8f connection.");
     if (!permitsJournal(settings))
         throw new Error("Enable end-to-end encryption with the same passphrase on both devices.");
@@ -302,7 +302,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
             options.reserve?.(owner, state.local);
         if (cancel) {
             if (state.phase === "active" || state.phase === "committed" || state.received.includes("commit"))
-                throw new Error($msg("DeepSpeak.Committed"));
+                throw new Error($msg("LocalRelay.Committed"));
             if (state.phase !== "aborted") {
                 if (!state.peer) await wire.put("_ds1-withdraw-" + state.local, "1");
                 else await wire.notice(state.role === "A" ? "abort" : "cancel");
@@ -318,7 +318,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
             wire.log("Uncommitted pairing released. The files have been kept.");
             return checkedState(JSON.parse(new TextDecoder().decode(await wire.read("_ds1-state"))));
         }
-        if (state.phase === "aborted") throw new Error($msg("DeepSpeak.Cancelled"));
+        if (state.phase === "aborted") throw new Error($msg("LocalRelay.Cancelled"));
         if (state.phase !== "active") {
             const info = await db.info();
             const checkpoint = await client.getCheckpointInfo();
@@ -343,7 +343,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
             if (!state.local || state.owner !== owner) throw new Error("Could not reserve this pairing session.");
             options.reserve?.(owner, state.local);
         }
-        state = await wire.waitFor($msg("DeepSpeak.WaitInvite"), (s) => !!s.peer && s.owner === owner);
+        state = await wire.waitFor($msg("LocalRelay.WaitInvite"), (s) => !!s.peer && s.owner === owner);
         const sharedScope = await sessionScope(state, scope, settings);
         const proof = await negotiate(host, replica, wire, state, database, sharedScope, archive, options.localCopy);
         return await finish(wire, proof, replica, archive, options.reconcileCompleted);

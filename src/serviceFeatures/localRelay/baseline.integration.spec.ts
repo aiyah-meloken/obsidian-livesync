@@ -1,4 +1,4 @@
-import { fingerprint, summariseFiles } from "@/common/core/replication/deepSpeak/manifest";
+import { fingerprint, summariseFiles } from "@/common/core/replication/localRelay/manifest";
 import { verifyBaseline } from "./verifyBaseline";
 import { storeInitialFile } from "./initialEntries";
 import { afterEach, expect, it } from "vitest";

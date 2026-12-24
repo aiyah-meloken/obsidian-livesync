@@ -1,4 +1,4 @@
-import { localProfile, randomLabel } from "@/common/core/settings/deepSpeak";
+import { localProfile, randomLabel } from "@/common/core/settings/localRelay";
 import { runReviewHarnessDatabaseAbort } from "@/features/ReviewHarness/reviewHarnessDatabaseAbort";
 import { NEW_VAULT_SETTINGS } from "@vrtmrz/livesync-commonlib/settings";
 import { LOG_LEVEL_INFO, LOG_LEVEL_NOTICE } from "octagonal-wheels/common/logger";

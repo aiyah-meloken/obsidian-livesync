@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 
 describe("ObsidianAPIService.isOnline", () => {
-    it("keeps only the active local DeepSpeak Journal reachable when there is no network adapter", () => {
+    it("keeps only the active local LocalRelay Journal reachable when there is no network adapter", () => {
         const settings = {
             remoteType: "MINIO",
             endpoint: "http://127.0.0.1:18765",

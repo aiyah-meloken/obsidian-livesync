@@ -9,7 +9,8 @@ import type { ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat
 import { isDisallowedVaultPathScheme } from "@vrtmrz/livesync-commonlib/compat/string_and_binary/path";
 import type { PairingHost } from "./localArchive";
 
-export const recordId = "_local/deepspeak-pair-v1";
+export const recordId = "_local/271c59";
+export const previousRecordId = "_local/deepspeak-pair-v1";
 
 // Only an empty, randomly named database or an interrupted build
 // carrying this session's marker may be used or discarded.
@@ -48,7 +49,9 @@ export async function openIsolated(
         replicator: { onCloseActiveReplication: ok, replicationStatics: { value: {} } },
     };
     const env = { services: isolated };
-    const scratch = new LiveSyncLocalDB("ds-bootstrap-" + local, env as unknown as LiveSyncLocalDBEnv);
+    const previousCopy = offline && local.startsWith("offline-");
+    const prefix = previousCopy ? "ds-bootstrap-" : "4a89bb";
+    const scratch = new LiveSyncLocalDB(prefix + local, env as unknown as LiveSyncLocalDBEnv);
     Object.assign(database, { localDatabase: scratch });
     if (!(await scratch.initializeDatabase())) throw new Error("Cannot open the staging database.");
     const db = scratch.localDatabase;
@@ -59,11 +62,12 @@ export async function openIsolated(
     try {
         const occupied = (await db.info()).update_seq !== 0;
         const markers = db as unknown as PouchDB.Database<{ owner: string }>;
-        const marker = await markers.get(recordId).catch((e: unknown) => {
+        const markerId = previousCopy ? previousRecordId : recordId;
+        const marker = await markers.get(markerId).catch((e: unknown) => {
             if ((e as { status: number }).status !== 404) throw e;
         });
         if (marker ? marker.owner !== owner : occupied) throw new Error("Unknown staging database.");
-        if (!marker) await markers.put({ _id: recordId, owner });
+        if (!marker) await markers.put({ _id: markerId, owner });
         const access = new ServiceDatabaseFileAccessBase(isolated as unknown as ServiceDatabaseFileAccessDependencies);
         return { scratch, env, access, occupied };
     } catch (error) {

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import PouchDB from "pouchdb-core";
 import MemoryAdapter from "pouchdb-adapter-memory";
 import type { EntryDoc } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { fingerprint, summariseFiles } from "@/common/core/replication/deepSpeak/manifest";
+import { fingerprint, summariseFiles } from "@/common/core/replication/localRelay/manifest";
 import { verifyBaseline } from "./verifyBaseline";
 PouchDB.plugin(MemoryAdapter);
 const clock = { ctime: 5, mtime: 7 };

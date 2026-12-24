@@ -486,7 +486,7 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
 
     get onboardingAction() {
         if (this.core.getModule(SetupManager).hasDesktopSetup)
-            return { name: "2ecf8f", desc: $msg("DeepSpeak.QuickSetup"), button: $msg("Open") };
+            return { name: "2ecf8f", desc: $msg("LocalRelay.QuickSetup"), button: $msg("Open") };
         return {
             name: $msg("Rerun Onboarding Wizard"),
             desc: $msg("Rerun the onboarding wizard to set up Self-hosted LiveSync again."),

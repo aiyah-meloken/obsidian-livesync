@@ -1,19 +1,19 @@
 import { expect, it, vi } from "vitest";
 import { OBSIDIAN_LAYOUT_PRIORITY } from "@/serviceFeatures/obsidianLayoutPriority";
-import { registerDeepSpeakPairing } from "./startup";
+import { registerLocalRelayPairing, upgradeLocalKeys } from "./startup";
 import { FirstRun } from "./enable";
-import { commitment } from "@/common/core/replication/deepSpeak/manifest";
+import { commitment } from "@/common/core/replication/localRelay/manifest";
 import { scopeKey } from "./scan";
 import { PENDING_PAIR, profileBinding } from "./setup";
 import { LOCAL_COPY } from "./offline";
 import { DEFAULT_SETTINGS, REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { deepSpeakConnection } from "@/common/core/settings/deepSpeak";
+import { localRelayConnection } from "@/common/core/settings/localRelay";
 import { resumePairing } from "./pairing";
 import type {
-    DeepSpeakProgressData,
-    DeepSpeakProgressResult,
+    LocalRelayProgressData,
+    LocalRelayProgressResult,
 } from "@/modules/features/SetupWizard/dialogs/setupDialogTypes";
-vi.mock("@/modules/features/SetupWizard/dialogs/DeepSpeakProgress.svelte", () => ({ default: {} }));
+vi.mock("@/modules/features/SetupWizard/dialogs/LocalRelayProgress.svelte", () => ({ default: {} }));
 vi.mock("./pairing", () => ({
     resumePairing: vi.fn(async () => ({ phase: "active" })),
     cancelBeforeCommit: vi.fn(async () => ({ phase: "empty" })),
@@ -23,7 +23,7 @@ async function create(flag = "", pending = true, draft = false, saved = true, ac
     vi.mocked(resumePairing).mockClear();
     const settings = {
         ...DEFAULT_SETTINGS,
-        ...deepSpeakConnection(
+        ...localRelayConnection(
             "sls+s3://deepspeak:" +
                 "x".repeat(48) +
                 "@127.0.0.1:18765/?endpoint=http%3A%2F%2F127.0.0.1%3A18765&bucket=deepspeak&region=us-east-1&pathStyle=true&useProxy=true"
@@ -74,7 +74,7 @@ async function create(flag = "", pending = true, draft = false, saved = true, ac
         UI: {
             dialogManager: {
                 openWithExplicitCancel: vi.fn(
-                    async (_dialog: unknown, { run }: DeepSpeakProgressData): Promise<DeepSpeakProgressResult> => {
+                    async (_dialog: unknown, { run }: LocalRelayProgressData): Promise<LocalRelayProgressResult> => {
                         const result = await run(false, new AbortController().signal, () => {});
                         return result === "waiting" ? "cancelled" : result;
                     }
@@ -85,7 +85,7 @@ async function create(flag = "", pending = true, draft = false, saved = true, ac
     const serviceModules = {
         storageAccess: { normalisePath: (p: string) => p, isExists: async (p: string) => flag === p },
     };
-    const configured = registerDeepSpeakPairing({ services, serviceModules } as never, gate);
+    const configured = registerLocalRelayPairing({ services, serviceModules } as never, gate);
     const priorities = Array.from(handlers.keys()).sort((a, b) => a - b);
     expect(priorities[0]).toBeLessThan(OBSIDIAN_LAYOUT_PRIORITY.admission);
     expect(priorities[1]).toBeGreaterThan(OBSIDIAN_LAYOUT_PRIORITY.scram);
@@ -214,4 +214,23 @@ it("keeps the startup marker when the final scan is ambiguous", async () => {
     expect(resumePairing).toHaveBeenCalledOnce();
     expect(h.services.keyValueDB.kvDB.del).not.toHaveBeenCalled();
     expect(h.services.setting.savePartialSettings).not.toHaveBeenCalled();
+});
+
+it("retains a pending setup if a local key upgrade is interrupted", async () => {
+    const previous = "deepspeak-pairing-v1";
+    const records = new Map([[previous, "draft"]]);
+    const store = {
+        get: async (key: string) => records.get(key),
+        set: async (key: string, value: string) => records.set(key, value),
+        del: vi.fn(async (key: string) => records.delete(key)).mockRejectedValueOnce(new Error("stop")),
+    } as unknown as Parameters<typeof upgradeLocalKeys>[0];
+    await expect(upgradeLocalKeys(store)).rejects.toThrow("stop");
+    expect(records.get(previous)).toBe("draft");
+    expect(records.get(PENDING_PAIR)).toBe("draft");
+    await upgradeLocalKeys(store);
+    expect([...records]).toEqual([[PENDING_PAIR, "draft"]]);
+    records.set(previous, "other");
+    await expect(upgradeLocalKeys(store)).rejects.toThrow("Conflicting");
+    expect(records.get(previous)).toBe("other");
+    expect(records.get(PENDING_PAIR)).toBe("draft");
 });

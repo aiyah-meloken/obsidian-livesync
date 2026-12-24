@@ -7,7 +7,7 @@ import { checkCopy, discardCopy, initialiseCopy, LOCAL_COPY, type LocalCopy } fr
 import { checkScheduledRecovery, inspectPairing, PENDING_PAIR, schedulePairing } from "./setup";
 import type { PairingHost } from "./localArchive";
 
-export const ADDRESS = "deepspeak-local-address-v1";
+export const ADDRESS = "fb2a64";
 
 /** Vault-scoped preparation. A connection attempt never owns the local scan,
  * and only the final action is allowed to reserve a remote. */
