@@ -13,6 +13,7 @@ import {
 } from "@vrtmrz/livesync-commonlib/remote-configurations";
 import { stripAllPrefixes } from "@vrtmrz/livesync-commonlib/compat/string_and_binary/path";
 import { isFetchCommand, type CLICommandContext, type CLIOptions } from "./types";
+import { startPairing, cancelBeforeCommit } from "@/serviceFeatures/deepSpeak/pairing";
 import { runFetchCommand } from "./fetch";
 import { getForceRequirementError, toArrayBuffer, toDatabaseRelativePath } from "./utils";
 import { collectPeers, openP2PHost, parseTimeoutSeconds, syncWithPeer } from "./p2p";
@@ -174,6 +175,21 @@ export async function runCommand(options: CLIOptions, context: CLICommandContext
             }
         }
 
+        return true;
+    }
+
+    if (options.command === "pair-existing") {
+        if (options.commandArgs.length > 1 || (options.commandArgs.length && options.commandArgs[0] !== "cancel"))
+            throw new Error("Expected pair-existing [cancel].");
+        const run = options.commandArgs.length ? cancelBeforeCommit : startPairing;
+        const session = core.services.keyValueDB.kvDB;
+        const result = await run(core, {
+            log: (message) => writeStderrLine(standardIo, "[Pair] " + message),
+            beforeBegin: async () => {
+                await session.set("deepspeak-pairing", true);
+            },
+        });
+        if (result.phase === "active" || result.phase === "empty") await session.set("deepspeak-pairing", false);
         return true;
     }
 

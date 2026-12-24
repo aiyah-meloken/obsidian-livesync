@@ -53,6 +53,7 @@ const unusedStartupDependencies: readonly [string, readonly string[]][] = [
     ["./serviceFeatures/obsidianReplicationRibbon.ts", ["useObsidianReplicationRibbonFeature"]],
     ["./serviceFeatures/syncGuard", ["useSyncGuardFeature"]],
     ["./serviceFeatures/syncGuard/SyncGuardOverlay", ["SyncGuardOverlay"]],
+    ["./serviceFeatures/deepSpeak/startup", ["registerDeepSpeakPairing"]],
     ["./serviceFeatures/startupLifecycle", ["useStartupLifecycleFeature"]],
     ["./serviceFeatures/useLegacyInlineConversion", ["useLegacyInlineConversion"]],
     ["./serviceFeatures/useJoinedDevices", ["useJoinedDevicesFeature"]],

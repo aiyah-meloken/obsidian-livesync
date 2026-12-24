@@ -1,3 +1,5 @@
+import { $msg } from "@/common/translation";
+import { configuredIdKey, type ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/settings";
 import { LiveSyncJournalReplicator } from "@vrtmrz/livesync-commonlib/compat/replication/journal/LiveSyncJournalReplicator";
 import { REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/models/setting.const";
 import { readPouchIdentity } from "@vrtmrz/livesync-commonlib/compat/pouchdb/localDatabaseIdentity";
@@ -17,6 +19,15 @@ import { scan, scopeKey } from "./scan";
 
 export type Summary = { scope: string; node: string; database: string; root: string; count: number; bytes: number };
 
+/** Two fresh wizards can choose different random ID keys despite equal
+ * passphrases. Detect this in the encrypted summary, before building a Journal.
+ * The comparison digest cannot be reused across pairing sessions. */
+export function sessionScope(s: PairingState, scope: string, settings: ObsidianLiveSyncSettings) {
+    if (!s.local || !s.peer) throw new Error("Both devices must join this session.");
+    const nodes = s.role === "A" ? [s.local, s.peer] : [s.peer, s.local];
+    return commitment(["deepspeak-scope/1", scope, nodes, configuredIdKey(settings)]);
+}
+
 export function verifySummary(local: Summary, peer: Summary) {
     if (
         !peer ||
@@ -32,8 +43,7 @@ export function verifySummary(local: Summary, peer: Summary) {
         throw new Error("Invalid file summary.");
     if (peer.node === local.node || peer.database === local.database)
         throw new Error("Each device needs its own new local database.");
-    if (peer.scope !== local.scope)
-        throw new Error("Check the file filters, path rules, chunking, and encryption settings on both devices.");
+    if (peer.scope !== local.scope) throw new Error($msg("DeepSpeak.Scope"));
     return local.root === peer.root && local.count === peer.count && local.bytes === peer.bytes;
 }
 
@@ -71,7 +81,7 @@ async function differences(wire: JournalTransport, manifest: Manifest): Promise<
         if (new TextEncoder().encode(JSON.stringify(local)).length > 24000)
             throw new Error("The differing paths exceed the comparison limit.");
         await wire.send(kind, { prefix, range: local });
-        await wire.waitFor("Locating differing paths.", (s) => s.received.includes(kind));
+        await wire.waitFor($msg("DeepSpeak.Compare"), (s) => s.received.includes(kind));
         const remote = await wire.get<{ prefix: string; range: RangeDescriptor }>(kind);
         if (remote.prefix !== prefix || !remote.range) throw new Error("Invalid comparison range.");
         const peer = remote.range;
@@ -84,14 +94,20 @@ async function differences(wire: JournalTransport, manifest: Manifest): Promise<
                 if (h !== peer.hashes[idx]) queue.push({ prefix: prefix + idx.toString(16), force: false });
         } else {
             const diff = compareLeaves(local, peer);
-            for (const [reason, paths] of Object.entries(diff))
-                for (const path of paths) problems.push(reason + " · " + JSON.stringify(path));
+            const labels = {
+                changed: $msg("DeepSpeak.Changed"),
+                local: $msg("DeepSpeak.OnlyLocal"),
+                peer: $msg("DeepSpeak.OnlyPeer"),
+            };
+            for (const reason of ["changed", "local", "peer"] as const)
+                for (const path of diff[reason]) problems.push(labels[reason] + " · " + JSON.stringify(path));
         }
     }
     throw new Error(
-        "The copies differ. No files have been replaced.\n" +
+        $msg("DeepSpeak.Diff") +
+            "\n" +
             problems.slice(0, 40).join("\n") +
-            (queue.length || problems.length > 40 ? "\nComparison limit reached." : "")
+            (queue.length || problems.length > 40 ? "\n" + $msg("DeepSpeak.Limit") : "")
     );
 }
 
@@ -104,7 +120,7 @@ async function timeTable(wire: JournalTransport, state: PairingState, manifest: 
         const data = new Uint8Array(await new Response(compressed).arrayBuffer());
         await wire.sendBytes("times", data);
     }
-    if (!a) await wire.waitFor("Waiting for the initial file times.", (s) => s.received.includes("times"));
+    if (!a) await wire.waitFor($msg("DeepSpeak.WaitTimes"), (s) => s.received.includes("times"));
     const bytes = await wire.getBytes("times", !a);
     const result = new Uint8Array(manifest.files.length * 16);
     const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
@@ -134,7 +150,7 @@ async function negotiate(
     const settings = host.services.setting.currentSettings();
     const a = state.role === "A";
     if (state.phase === "building") {
-        wire.log("Checking local notes and attachments.");
+        wire.log($msg("DeepSpeak.Check"));
         const manifest = await scan(scanner(host));
         const own = {
             scope,
@@ -144,11 +160,8 @@ async function negotiate(
             count: manifest.files.length,
             bytes: manifest.bytes,
         };
-        wire.log("Checked " + own.count + " files (" + own.bytes + " bytes).");
-        if (!a)
-            await wire.waitFor("Waiting for A to initialise the encrypted Journal.", (s) =>
-                s.received.includes("summary")
-            );
+        wire.log($msg("DeepSpeak.Count", { COUNT: String(own.count), BYTES: String(own.bytes) }), true);
+        if (!a) await wire.waitFor($msg("DeepSpeak.WaitA"), (s) => s.received.includes("summary"));
         if (!state.sent.includes("summary")) {
             if (a) {
                 await wire.client.getReplicationPBKDF2Salt(false);
@@ -166,7 +179,7 @@ async function negotiate(
             }
         }
         await wire.send("summary", own);
-        await wire.waitFor("Waiting for the other file summary.", (s) => s.received.includes("summary"));
+        await wire.waitFor($msg("DeepSpeak.WaitSummary"), (s) => s.received.includes("summary"));
         const match = verifySummary(own, await wire.get<Summary>("summary"));
         if (!match) return differences(wire, manifest);
         if (!manifest.files.length) throw new Error("The copies are empty. Use ordinary initialisation.");
@@ -208,18 +221,18 @@ async function finish(
         switch (decision) {
             case "wait":
                 await wire.waitFor(
-                    "Waiting for the other device (" + s.phase + ").",
+                    s.phase === "committed" ? $msg("DeepSpeak.WaitCommitted") : $msg("DeepSpeak.WaitPrepared"),
                     (next) => next.phase !== s.phase || next.received.length !== s.received.length
                 );
                 break;
             case "abort":
                 await wire.notice("abort");
-                throw new Error("The other device cancelled pairing.");
+                throw new Error($msg("DeepSpeak.RemoteCancelled"));
             case "enable":
                 await wire.put("_ds1-enable-" + s.local, "1");
                 break;
             case "adopt":
-                wire.log("Restoring the local Journal and checking for edits made during pairing.");
+                wire.log($msg("DeepSpeak.Restore"));
                 await archive.adopt(s, replica.simpleStore);
                 wire.log("Pairing complete. Ordinary synchronisation can resume.");
                 return s;
@@ -257,7 +270,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
             throw new Error("This session belongs to another database, profile, or file selection.");
         if (cancel) {
             if (state.phase === "active" || state.phase === "committed" || state.received.includes("commit"))
-                throw new Error("This decision is committed. Resume the original pairing.");
+                throw new Error($msg("DeepSpeak.Committed"));
             if (state.phase !== "aborted") {
                 if (!state.peer) await wire.put("_ds1-withdraw-" + state.local, "1");
                 else await wire.notice(state.role === "A" ? "abort" : "cancel");
@@ -273,7 +286,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
             wire.log("Uncommitted pairing released. The files have been kept.");
             return checkedState(JSON.parse(new TextDecoder().decode(await wire.read("_ds1-state"))));
         }
-        if (state.phase === "aborted") throw new Error("Pairing was cancelled. Finish cancellation on both devices.");
+        if (state.phase === "aborted") throw new Error($msg("DeepSpeak.Cancelled"));
         if (state.phase !== "active") {
             const info = await db.info();
             const checkpoint = await client.getCheckpointInfo();
@@ -295,11 +308,9 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
             await options.beforeBegin?.();
             await wire.put("_ds1-begin", owner);
         }
-        state = await wire.waitFor(
-            "Waiting for both devices to choose existing copies.",
-            (s) => !!s.peer && s.owner === owner
-        );
-        const proof = await negotiate(host, replica, wire, state, database, scope, archive);
+        state = await wire.waitFor($msg("DeepSpeak.WaitInvite"), (s) => !!s.peer && s.owner === owner);
+        const sharedScope = await sessionScope(state, scope, settings);
+        const proof = await negotiate(host, replica, wire, state, database, sharedScope, archive);
         return await finish(wire, proof, replica, archive);
     } finally {
         client.storage.dispose?.();

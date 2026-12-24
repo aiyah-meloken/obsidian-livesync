@@ -6,6 +6,20 @@ Object Storage exchanges compressed [journals](glossary.md#user-facing-and-opera
 
 Before selecting a commercial storage service or configuring polling intervals, see [Object Storage transfers, request scaling, and service costs](setup_object_storage_costs.md).
 
+## Pair two existing copies through DeepSpeak
+
+This experimental option is available in the DeepSpeak build on desktop. It needs two new Self-hosted LiveSync databases and two unused DeepSpeak data directories. It covers ordinary notes and attachments in the same synchronisation scope. It does not transfer hidden files, plug-in settings, or previous revision history. The limit is 60,000 selected files. Each computer needs space for its own database, a temporary staging database, and a retained Journal.
+
+1. Keep a backup. Put the same files in both Vaults at the same relative paths. Use a fresh setup on each computer. Keep the local databases, plug-in data, and connection files separate.
+2. Connect the two DeepSpeak instances with Journal support enabled. On **each** computer, choose manual setup, enable end-to-end encryption, and enter the same passphrase. For new ID keys, choose **Set an ID key** and **Derive from current E2EE passphrase** on both computers. Independently generated random keys do not match.
+3. Select **Object Storage / DeepSpeak** and import the local **DeepSpeak · connection.txt**. Leave the folder prefix empty. Choose **Both devices already have matching copies** on both computers. If the option is missing, check the two builds and the local Journal history before continuing. Ordinary initialisation can send the entire Vault.
+4. Leave the link connected. Each device verifies the files, builds its own encrypted Journal, compares revision proofs, and restores its own local baseline. Only control data crosses the link for matching copies. File creation and modification times may differ. Initialisation does not change the files on disk.
+5. Choose **Restart and enable synchronisation** on each device. For automatic updates, enable periodic synchronisation and synchronisation on save on both devices. Verify a small edit in each direction.
+
+A mismatch pauses setup and identifies differing paths within a comparison budget. Before commitment, cancel on both devices, keep DeepSpeak connected, and finish the cancellation on both. Resolve differences from your backups and start again. After commitment, resume with the original databases and profiles. Do not reset one side. Reopening the plug-in resumes an interrupted setup. No failure starts an ordinary Fetch or Rebuild.
+
+The companion CLI accepts `pair-existing` and `pair-existing cancel` with the same `--settings` and `--vault` arguments as `sync`. Run it on both computers using separate new local databases and encrypted local profiles. The desktop plug-in and the CLI must not manage the same copy concurrently.
+
 ## Before starting
 
 Prepare the following:

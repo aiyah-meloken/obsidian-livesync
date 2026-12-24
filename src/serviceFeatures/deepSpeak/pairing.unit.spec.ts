@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { nextDecision, verifySummary, type Summary } from "./pairing";
+import { nextDecision, verifySummary, sessionScope, type Summary } from "./pairing";
+import { createNewVaultSettings } from "@/common/core/settings/newVaultSettings";
 import { boundPayload, openPayload, checkedState, type PairingState } from "./journalTransport";
+
+it("compares actual ID sources before chunking and scopes the digest to both devices", async () => {
+    const settings = { ...createNewVaultSettings(), idDerivationVersion: 1 as const, idDerivationKey: "1".repeat(64) };
+    const first = state("A", "building", []);
+    const second = { ...first, role: "B" as const, local: first.peer, peer: first.local };
+    const match = await sessionScope(first, owner, settings);
+    expect(await sessionScope(second, owner, settings)).toEqual(match);
+    expect(await sessionScope(second, owner, { ...settings, idDerivationKey: "2".repeat(64) })).not.toEqual(match);
+    expect(await sessionScope({ ...first, peer: "d".repeat(32) }, owner, settings)).not.toEqual(match);
+    expect(match).not.toContain(settings.idDerivationKey);
+});
 
 const session = "c".repeat(32);
 const peer = "e".repeat(32);

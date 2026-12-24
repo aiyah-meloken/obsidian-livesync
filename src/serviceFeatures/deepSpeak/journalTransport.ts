@@ -1,3 +1,4 @@
+import { $msg } from "@/common/translation";
 import { delay } from "octagonal-wheels/promises";
 import type { JournalSyncCore } from "@vrtmrz/livesync-commonlib/compat/replication/journal/JournalSyncCore";
 import type { ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
@@ -62,7 +63,7 @@ export function openPayload(key: string, bytes: Uint8Array) {
 }
 
 export type PairingOptions = {
-    log: (message: string) => void;
+    log: (message: string, summary?: boolean) => void;
     signal?: AbortSignal;
     waitMs?: number;
     beforeBegin?: () => Promise<void>;
@@ -79,12 +80,12 @@ export class JournalTransport {
         if (!isDeepSpeakStorage(settings)) throw new Error("Select a local DeepSpeak connection first.");
         this.settings = settings;
     }
-    log(message: string) {
-        if (this.lastMessage !== message) this.options.log(message);
+    log(message: string, summary = false) {
+        if (this.lastMessage !== message) this.options.log(message, summary);
         this.lastMessage = message;
     }
     check() {
-        if (this.options.signal?.aborted) throw new Error("Pairing paused. Resume with the same connection.");
+        if (this.options.signal?.aborted) throw new Error($msg("DeepSpeak.Paused"));
     }
     async read(key: string) {
         const result = await this.client.storage.downloadWithResult(key, true);
@@ -125,18 +126,16 @@ export class JournalTransport {
         for (;;) {
             this.check();
             const s = await this.state();
-            if (s.phase === "aborted")
-                throw new Error("Pairing cancelled. Reset the uncommitted session on both devices.");
+            if (s.phase === "aborted") throw new Error($msg("DeepSpeak.Cancelled"));
             if (s.received.includes("cancel") && s.role === "A" && s.phase !== "committed" && s.phase !== "active") {
                 await this.notice("abort");
-                throw new Error("The other device cancelled pairing.");
+                throw new Error($msg("DeepSpeak.RemoteCancelled"));
             }
             if (s.received.includes("error") && !["committed", "active"].includes(s.phase))
-                throw new Error("The other device could not verify the files or encryption settings.");
+                throw new Error($msg("DeepSpeak.PeerError"));
             if (ready(s)) return s;
             this.log(what);
-            if (Date.now() >= end)
-                throw new Error("Pairing paused while waiting for the other device. Resume with the same connection.");
+            if (Date.now() >= end) throw new Error($msg("DeepSpeak.Timeout"));
             await delay(350);
         }
     }
@@ -154,9 +153,7 @@ export class JournalTransport {
         try {
             return openPayload(key, await this.client.decryptDownloaded(key, data, this.settings));
         } catch {
-            throw new Error(
-                "The pairing message could not be verified. Check both encryption settings and passphrases."
-            );
+            throw new Error($msg("DeepSpeak.KeyError"));
         }
     }
     async get<T>(kind: string, remote = true): Promise<T> {

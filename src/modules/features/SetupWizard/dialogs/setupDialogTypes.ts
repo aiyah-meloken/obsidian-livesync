@@ -84,6 +84,18 @@ export type OutroAskUserModeResultType =
     | typeof TYPE_COMPATIBLE_EXISTING
     | typeof TYPE_CANCELLED;
 
+export type DeepSpeakCopiesChoice = "pair-existing" | "ordinary" | typeof TYPE_CANCELLED;
+export type DeepSpeakCopiesData = { role: "A" | "B"; encrypted: boolean; enableUnencryptedContent: boolean };
+export type DeepSpeakProgressResult = "paired" | "released" | typeof TYPE_CANCELLED;
+export type DeepSpeakProgressData = {
+    cancelling: boolean;
+    run: (
+        cancel: boolean,
+        signal: AbortSignal,
+        log: (message: string, summary?: boolean) => void
+    ) => Promise<"paired" | "released" | "waiting">;
+};
+
 export type OutroExistingUserResultType = typeof TYPE_APPLY | typeof TYPE_CANCELLED;
 export type OutroApplyInitialData = {
     isP2P: boolean;

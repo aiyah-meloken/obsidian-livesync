@@ -1,3 +1,4 @@
+import { $msg } from "@/common/translation";
 import {
     commitment,
     fingerprint,
@@ -18,9 +19,7 @@ export interface ScanHost {
 
 export async function scopeKey(s: ObsidianLiveSyncSettings) {
     if (s.syncInternalFiles || s.usePluginSync || s.useEden || s.maxMTimeForReflectEvents > 0) {
-        throw new Error(
-            "Pairing supports ordinary files only. Check hidden files, customisation sync, Eden and remediation settings."
-        );
+        throw new Error($msg("DeepSpeak.Filter"));
     }
     return commitment([
         "deepspeak-pair/1",
@@ -35,14 +34,12 @@ export async function scopeKey(s: ObsidianLiveSyncSettings) {
         s.customChunkSize,
         s.hashAlg,
         s.chunkSplitterVersion,
-        s.useSegmenter,
         s.usePathObfuscation,
         s.encrypt,
         s.E2EEAlgorithm,
         s.encryptInternalMetadata,
         s.idDerivationVersion,
         s.useDynamicIterationCount,
-        s.doNotUseFixedRevisionForChunks,
     ]);
 }
 

@@ -94,6 +94,7 @@ Commands:
     p2p-sync <peer> <timeout>
                             Sync with the specified peer-id or peer-name
     p2p-host                Start P2P host mode and wait until interrupted
+    pair-existing [cancel]  Pair two existing copies through DeepSpeak or cancel an uncommitted pairing
     rebuild                 Rebuild local and remote databases from the selected Vault (requires --force)
     fetch                   Replace the local database with remote state and reflect it to the Vault (requires --force)
     fetch-fast              Stream CouchDB changes into a fresh local database and reflect it to the Vault (requires --force)
@@ -129,7 +130,7 @@ Commands:
                             Show remote database status
 
 Options:
-  --vault <path>, -V <path>  (daemon/mirror/sync/Journal commands/rebuild/fetch/fetch-fast/resolve) Select the Vault path
+  --vault <path>, -V <path>  (daemon/mirror/sync/pair-existing/Journal commands/rebuild/fetch/fetch-fast/resolve) Select the Vault path
                               (defaults to database-path; allows separate PouchDB and vault dirs)
   --force, -f             Required for rebuild, fetch, fetch-fast, and journal-reset
   --delete-remote-deleted (fetch-fast only) Apply logical deletions to the Vault, even over unsynchronised edits
@@ -739,6 +740,11 @@ export async function main(
                 writeStderrLine(standardIo, `[Legacy state] ${details}. ${action} ${advice}`);
             }
         }
+        if (
+            options.command !== "pair-existing" &&
+            (await core.services.keyValueDB.kvDB.get("deepspeak-pairing")) === true
+        )
+            throw new Error("Existing-copy pairing is pending. Resume pair-existing or finish its cancellation first.");
         const settingsAfterLoadText = latestPreparedSettingsText
             ? preserveStoredSetting(latestPreparedSettingsText, originalSettingsText, "useIndexedDBAdapter")
             : originalSettingsText;
@@ -776,7 +782,7 @@ export async function main(
         if (!readyResult) {
             throw new Error("Failed to initialise LiveSync.");
         }
-        if (vaultSyncMode?.scanOnStartup === false) {
+        if (vaultSyncMode?.scanOnStartup === false && options.command !== "pair-existing") {
             // Keep the startup reset clean, then enable scans for the explicit Rebuild or Fetch operation.
             useOfflineScanner(core);
         }

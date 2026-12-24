@@ -1,3 +1,4 @@
+import { $msg } from "@/common/translation";
 import { readPouchIdentity } from "@vrtmrz/livesync-commonlib/compat/pouchdb/localDatabaseIdentity";
 import type { NecessaryServices } from "@vrtmrz/livesync-commonlib/compat/interfaces/ServiceModule";
 import type { FilePath, ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
@@ -175,7 +176,8 @@ export class LocalArchive {
             );
             for (const [i, f] of manifest.files.entries()) {
                 this.wire.check();
-                if (i % 250 === 0) this.wire.log("Building the local Journal (" + i + "/" + times.length + ").");
+                if (i % 250 === 0)
+                    this.wire.log($msg("DeepSpeak.Build", { COUNT: String(i), TOTAL: String(times.length) }));
                 await storeInitialFile(access, await readVerified(this.host.serviceModules.storageAccess, f), times[i]);
             }
             const proof = await verifyBaseline(manifest, db, this.idFor);
