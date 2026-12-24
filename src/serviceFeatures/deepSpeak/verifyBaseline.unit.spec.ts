@@ -7,12 +7,28 @@ import { verifyBaseline } from "./verifyBaseline";
 PouchDB.plugin(MemoryAdapter);
 const clock = { ctime: 5, mtime: 7 };
 const file = (text = "AB") => fingerprint("a.md", "plain", new TextEncoder().encode(text), clock);
-async function proof(children = ["h:1", "h:2"], data = ["A", "B"], time = 7, path = "a.md", extra = false) {
+async function proof(
+    children = ["h:1", "h:2"],
+    data = ["A", "B"],
+    time = 7,
+    path = "a.md",
+    extra = false,
+    source = "AB"
+) {
     const db = new PouchDB(crypto.randomUUID(), { adapter: "memory" });
     try {
-        const files = await summariseFiles([await file()]);
+        const files = await summariseFiles([await file(source)]);
         const docs: unknown[] = [
-            { _id: "a.md", path, type: "plain", ctime: 5, mtime: time, children, eden: {}, size: 2 },
+            {
+                _id: "a.md",
+                path,
+                type: "plain",
+                ctime: 5,
+                mtime: time,
+                children,
+                eden: {},
+                size: new TextEncoder().encode(source).length,
+            },
             ...data.map((s, i) => ({ _id: "h:" + (i + 1), type: "leaf", data: s })),
         ];
         if (extra) docs.push({ _id: "other", type: "something" });
@@ -33,6 +49,14 @@ it("detects absent, reordered, substituted and unreferenced chunks, wrong paths 
     await expect(proof(["h:1"], ["AB", "more"])).rejects.toThrow();
     await expect(proof(undefined, undefined, 7, "b.md")).rejects.toThrow();
     await expect(proof(undefined, undefined, 7, "a.md", true)).rejects.toThrow();
+});
+
+it("rejects a non-roundtripping Journal leaf before READY and allows escaped multiline text", async () => {
+    const literal = "\\frac{1}{2}";
+    const check = (text: string) => proof(["h:1"], [text], 7, "a.md", false, text);
+    await expect(check(literal)).rejects.toThrow(/Journal.*a\.md/);
+    await expect(check(literal + "\n")).resolves.toBeTypeOf("string");
+    await expect(check("a\\frac{1}{2}")).resolves.toBeTypeOf("string");
 });
 
 it("binds the native NFC declaration to the proof and rejects unknown features", async () => {

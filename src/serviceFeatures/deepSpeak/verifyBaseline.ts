@@ -1,8 +1,15 @@
 import { VERSIONING_DOCID } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { assessRemoteFeatureDocument, NFC_PATH_IDENTITY_FEATURE } from "@vrtmrz/livesync-commonlib/replication";
 import type { EntryDoc } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { readContent } from "@vrtmrz/livesync-commonlib/compat/common/utils";
+import {
+    readContent,
+    escapeNewLineFromString,
+    unescapeNewLineFromString,
+} from "@vrtmrz/livesync-commonlib/compat/common/utils";
 import { commitment, sha256, type Manifest } from "@/common/core/replication/deepSpeak/manifest";
+
+const leafEncoder = new TextEncoder();
+const leafDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
  * Read the actual Pouch rather than the chunk cache. A fresh seed must contain
@@ -46,6 +53,14 @@ export async function verifyBaseline(
                 typeof chunk.data !== "string"
             )
                 throw new Error("Bad chunk: " + file.path);
+            // The compact native Journal uses a leading literal "\f" to
+            // signal escaped newlines. Some single-line strings share that
+            // prefix. Refuse a lossy archive before either side sends READY.
+            if (!known.has(chunk._id)) {
+                const encoded = leafEncoder.encode(escapeNewLineFromString(chunk.data));
+                if (unescapeNewLineFromString(leafDecoder.decode(encoded)) !== chunk.data)
+                    throw new Error("Journal cannot round-trip a chunk in: " + file.path);
+            }
             known.add(chunk._id);
             return chunk.data;
         });

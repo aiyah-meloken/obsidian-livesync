@@ -12,7 +12,7 @@ vi.mock("./pairing", () => ({
     cancelBeforeCommit: vi.fn(async () => ({ phase: "empty" })),
 }));
 
-async function create(flag = "", pending = true, draft = false, saved = true) {
+async function create(flag = "", pending = true, draft = false, saved = true, activating = false) {
     vi.mocked(resumePairing).mockClear();
     const settings = {
         ...DEFAULT_SETTINGS,
@@ -27,7 +27,9 @@ async function create(flag = "", pending = true, draft = false, saved = true) {
         suspendParseReplicationResult: saved,
         isConfigured: false,
     };
-    const value = pending ? (draft ? "setup-" : "") + (await profileBinding(settings)) : undefined;
+    const value = pending
+        ? (activating ? "activate-" : draft ? "setup-" : "") + (await profileBinding(settings))
+        : undefined;
     const handlers = new Map<number, () => Promise<boolean>>();
     const setting = {
         currentSettings: () => settings,
@@ -99,6 +101,20 @@ it("enables ordinary startup on a new generation only after a successful pairing
     expect(h.configured()).toBe(true);
     expect(await h.start()).toBe(false);
     expect(h.services.database.openDatabase).toHaveBeenCalledBefore(vi.mocked(resumePairing));
+    expect(h.services.keyValueDB.kvDB.set).toHaveBeenLastCalledWith(PENDING_PAIR, expect.stringMatching(/^activate-/));
+    expect(h.services.setting.savePartialSettings).not.toHaveBeenCalled();
+    expect(h.services.keyValueDB.kvDB.del).not.toHaveBeenCalled();
+    expect(h.services.appLifecycle.performRestart).toHaveBeenCalledOnce();
+});
+it("rechecks local changes made while Finish was open before admitting normal startup", async () => {
+    const h = await create("", true, false, true, true);
+    expect(await h.start()).toBe(true);
+    expect(h.services.UI.dialogManager.openWithExplicitCancel).not.toHaveBeenCalled();
+    expect(resumePairing).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ reconcileCompleted: true, handoffOnly: true })
+    );
+    expect(vi.mocked(resumePairing)).toHaveBeenCalledBefore(h.services.setting.savePartialSettings);
     expect(h.services.setting.savePartialSettings).toHaveBeenCalledWith(
         expect.objectContaining({
             isConfigured: true,
@@ -108,5 +124,13 @@ it("enables ordinary startup on a new generation only after a successful pairing
         })
     );
     expect(h.services.keyValueDB.kvDB.del).toHaveBeenCalledWith(PENDING_PAIR);
-    expect(h.services.appLifecycle.performRestart).toHaveBeenCalledOnce();
+    expect(h.services.appLifecycle.performRestart).not.toHaveBeenCalled();
+});
+it("keeps the startup marker when the final scan is ambiguous", async () => {
+    const h = await create("", true, false, true, true);
+    vi.mocked(resumePairing).mockRejectedValueOnce(new Error("Vault is empty"));
+    expect(await h.start()).toBe(false);
+    expect(resumePairing).toHaveBeenCalledOnce();
+    expect(h.services.keyValueDB.kvDB.del).not.toHaveBeenCalled();
+    expect(h.services.setting.savePartialSettings).not.toHaveBeenCalled();
 });

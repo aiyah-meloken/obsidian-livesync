@@ -1,7 +1,8 @@
 // This module belongs exclusively to the Node.js CLI host.
 import { Sha256 } from "@aws-crypto/sha256-js";
 import { fs, path } from "@vrtmrz/livesync-commonlib/node";
-import { isFetchCommand, type CLICommand, type FetchCommand } from "./commands/types";
+import { toVaultRelativePath } from "./cliPathFilter";
+import { isFetchCommand, type CLICommand, type CLIOptions, type FetchCommand } from "./commands/types";
 
 function sha256Hex(value: string): string {
     const hash = new Sha256();
@@ -54,6 +55,76 @@ export function readOptionalFile(filePath: string): string | undefined {
     } catch (error) {
         if ((error as { code?: string }).code === "ENOENT") return undefined;
         throw error;
+    }
+}
+
+type PairingMarker = { version: 1; binding: string; owner: string; local: string | null };
+
+/** Scoped to the database itself. The ordinary KV store is scoped to the
+ * selected Vault and disappears from view if --vault changes on restart. */
+export class ExistingCopyState {
+    private readonly markerPath: string;
+    readonly binding: string;
+    constructor(
+        private readonly databasePath: string,
+        private readonly vaultPath: string,
+        settingsPath: string
+    ) {
+        this.markerPath = path.join(databasePath, ".livesync", "deepspeak-pairing.json");
+        this.binding = sha256Hex(JSON.stringify([databasePath, vaultPath, settingsPath]));
+    }
+    private read() {
+        const raw = readOptionalFile(this.markerPath);
+        if (raw === undefined) return;
+        const record = JSON.parse(raw) as PairingMarker;
+        if (
+            !record ||
+            record.version !== 1 ||
+            record.binding !== this.binding ||
+            typeof record.owner !== "string" ||
+            !/^[0-9a-f]{64}$/.test(record.owner) ||
+            !(record.local === null || (typeof record.local === "string" && /^[0-9a-f]{32}$/.test(record.local)))
+        )
+            throw new Error("Pending pairing requires its original database, --vault and settings file.");
+        return record;
+    }
+    prepare(options: CLIOptions) {
+        const record = this.read();
+        if (options.command !== "pair-existing") {
+            if (record)
+                throw new Error(
+                    "Pairing is pending. Resume pair-existing or finish cancelling it with the original --vault."
+                );
+            return false;
+        }
+        if (
+            !options.vaultPath ||
+            this.vaultPath === this.databasePath ||
+            toVaultRelativePath(this.vaultPath, this.databasePath) !== undefined
+        )
+            throw new Error("pair-existing requires explicit --vault with the database stored outside the Vault.");
+        if (
+            options.commandArgs[0] !== "cancel" &&
+            (options.includeDbLikeDirs ||
+                readOptionalFile(path.join(this.vaultPath, ".livesync", "ignore")) !== undefined)
+        )
+            throw new Error("Pairing does not support .livesync/ignore or --include-db-like-dirs.");
+        return !!record;
+    }
+    reserve(owner: string, local: string | null, released = false) {
+        const record = this.read();
+        if (record && (record.owner !== owner || (!released && record.local && record.local !== local)))
+            throw new Error("Pending pairing requires its original local profile and session.");
+        if (released || (record && record.local === local)) return;
+        writeFileAtomically(
+            this.markerPath,
+            JSON.stringify({ version: 1, binding: this.binding, owner, local } satisfies PairingMarker)
+        );
+    }
+    clear() {
+        if (!this.read()) return;
+        fs.unlinkSync(this.markerPath);
+        syncDirectory(path.dirname(this.markerPath));
     }
 }
 

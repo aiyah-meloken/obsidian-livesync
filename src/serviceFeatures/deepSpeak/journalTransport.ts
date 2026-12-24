@@ -15,6 +15,7 @@ export type PairingState = {
     builder: string | null;
     count: number;
     pending: number;
+    waitingForWithdrawal?: boolean;
     digest: string | null;
     sent: string[];
     received: string[];
@@ -36,6 +37,7 @@ export function checkedState(raw: unknown): PairingState {
         (s.builder !== null && !nonce(s.builder)) ||
         !Number.isSafeInteger(s.count) ||
         s.count < 0 ||
+        (s.waitingForWithdrawal !== undefined && typeof s.waitingForWithdrawal !== "boolean") ||
         !Number.isSafeInteger(s.pending) ||
         s.pending < 0 ||
         !Array.isArray(s.sent) ||
@@ -66,8 +68,12 @@ export type PairingOptions = {
     log: (message: string, summary?: boolean) => void;
     signal?: AbortSignal;
     waitMs?: number;
-    beforeBegin?: () => Promise<void>;
+    localBinding?: string;
+    reconcileCompleted?: boolean;
+    handoffOnly?: boolean;
+    reserve?: (owner: string, local: string | null, released?: boolean) => void;
 };
+export class MessageVerificationError extends Error {}
 export class JournalTransport {
     private session?: PairingState;
     private lastMessage = "";
@@ -131,7 +137,13 @@ export class JournalTransport {
                 await this.notice("abort");
                 throw new Error($msg("DeepSpeak.RemoteCancelled"));
             }
-            if (s.received.includes("error") && !["committed", "active"].includes(s.phase))
+            // An error only describes a failed attempt to verify the first
+            // summary. A later summary is independently authenticated by get().
+            if (
+                s.received.includes("error") &&
+                !s.received.includes("summary") &&
+                !["committed", "active"].includes(s.phase)
+            )
                 throw new Error($msg("DeepSpeak.PeerError"));
             if (ready(s)) return s;
             this.log(what);
@@ -153,7 +165,7 @@ export class JournalTransport {
         try {
             return openPayload(key, await this.client.decryptDownloaded(key, data, this.settings));
         } catch {
-            throw new Error($msg("DeepSpeak.KeyError"));
+            throw new MessageVerificationError($msg("DeepSpeak.KeyError"));
         }
     }
     async get<T>(kind: string, remote = true): Promise<T> {

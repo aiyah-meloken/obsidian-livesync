@@ -19,6 +19,7 @@ export const liveSyncProvisionalEnglishMessages = {
     "DeepSpeak.WaitPrepared": "Waiting for the other device to verify its local Journal.",
     "DeepSpeak.WaitCommitted": "The decision has been committed. Keep both devices connected until it is confirmed.",
     "DeepSpeak.Build": "Building the local Journal (${COUNT}/${TOTAL}).",
+    "DeepSpeak.Trial": "Verifying the local Journal by restoring it into an empty test database.",
     "DeepSpeak.Restore": "Restoring the local Journal and checking for edits made during pairing.",
     "DeepSpeak.Diff": "The copies differ. No files have been replaced.",
     "DeepSpeak.OnlyLocal": "Only here",
@@ -35,7 +36,7 @@ export const liveSyncProvisionalEnglishMessages = {
     "DeepSpeak.Cancelled": "Pairing cancelled. Reset the uncommitted session on both devices.",
     "DeepSpeak.RemoteCancelled": "The other device cancelled pairing.",
     "DeepSpeak.Filter":
-        "Pairing supports ordinary files only. Check hidden files, customisation sync, Eden and remediation settings.",
+        "Pairing supports ordinary files only. Check ignore files, hidden files, customisation sync, Eden and remediation settings.",
     "DeepSpeak.Prompt":
         "For a new pair, on both devices choose ‘Set an ID key’ and ‘Derive from current E2EE passphrase’, or import the same ID recovery code. Two different random keys will not match.",
     "DeepSpeak.After":
@@ -1073,6 +1074,7 @@ export const liveSyncProvisionalChineseMessages: Partial<Record<LiveSyncProvisio
     "DeepSpeak.WaitPrepared": "正在等待对端验证本机归档。",
     "DeepSpeak.WaitCommitted": "已提交配对决定。请保持两端连接，等待对端确认。",
     "DeepSpeak.Build": "正在建立本机归档，已完成 ${COUNT}/${TOTAL} 个文件。",
+    "DeepSpeak.Trial": "正在把本机归档恢复到临时空库，核对文件和版本。",
     "DeepSpeak.Restore": "正在从本机归档建库，并核对配对期间的改动。",
     "DeepSpeak.Diff": "两端副本有差异，已保留所有文件。",
     "DeepSpeak.OnlyLocal": "仅本机有",
@@ -1087,7 +1089,7 @@ export const liveSyncProvisionalChineseMessages: Partial<Record<LiveSyncProvisio
     "DeepSpeak.Committed": "配对决定已提交，无法再取消。请继续原有配对。",
     "DeepSpeak.Cancelled": "配对已取消，请在两端完成取消。",
     "DeepSpeak.RemoteCancelled": "对端已取消配对。请在本机完成取消。",
-    "DeepSpeak.Filter": "仅支持普通笔记和附件。请检查隐藏文件、插件配置同步、Eden 和修复设置。",
+    "DeepSpeak.Filter": "仅支持普通笔记和附件。请检查忽略规则文件、隐藏文件、插件配置同步、Eden 和修复设置。",
     "DeepSpeak.Prompt":
         "全新配对时，可在两端都选「设置 ID 密钥」并从相同的端到端加密口令派生，也可以导入同一份 ID 恢复码。分别生成的随机密钥无法配对。",
     "DeepSpeak.After": "同步频率沿用本机设置。若要自动接收对端改动，请在重启后开启定期同步。",

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nextDecision, verifySummary, sessionScope, type Summary } from "./pairing";
 import { createNewVaultSettings } from "@/common/core/settings/newVaultSettings";
-import { boundPayload, openPayload, checkedState, type PairingState } from "./journalTransport";
+import { JournalTransport, boundPayload, openPayload, checkedState, type PairingState } from "./journalTransport";
 
 it("compares actual ID sources before chunking and scopes the digest to both devices", async () => {
     const settings = { ...createNewVaultSettings(), idDerivationVersion: 1 as const, idDerivationKey: "1".repeat(64) };
@@ -34,6 +34,16 @@ function state(role: "A" | "B", phase: string, received: string[] = []) {
         digest: proof,
     });
 }
+it("lets an authenticated retry supersede a pre-summary error", async () => {
+    const wire = Object.create(JournalTransport.prototype) as JournalTransport;
+    Object.assign(wire, { options: { log: vi.fn() } });
+    const getState = vi.spyOn(wire, "state");
+    getState.mockResolvedValue(state("A", "building", ["error"]));
+    const wait = () => wire.waitFor("waiting", (s) => s.received.includes("summary"));
+    await expect(wait()).rejects.toThrow();
+    getState.mockResolvedValue(state("A", "building", ["error", "summary"]));
+    await expect(wait()).resolves.toMatchObject({ phase: "building" });
+});
 describe("handshake recovery uses the durable decision", () => {
     it("rejects old or unsupported services and swapped identities", () => {
         const current = state("A", "prepared");

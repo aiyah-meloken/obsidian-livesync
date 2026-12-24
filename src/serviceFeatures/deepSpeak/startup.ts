@@ -42,9 +42,36 @@ export function registerDeepSpeakPairing(host: Host) {
             await checkScheduledRecovery(host);
             const settings = setting.currentSettings();
             const binding = await profileBinding(settings);
-            if (!isDeepSpeakStorage(settings) || (reservation !== binding && reservation !== "cancel-" + binding))
+            const activating = reservation === "activate-" + binding;
+            if (
+                !isDeepSpeakStorage(settings) ||
+                (!activating && reservation !== binding && reservation !== "cancel-" + binding)
+            )
                 throw new Error("The pending DeepSpeak profile changed. Reopen the original local connection.");
             if (!(await database.openDatabase()) || control.hasUnloaded()) return false;
+            if (activating) {
+                // Finish may have stayed open for hours. Reconcile again in
+                // the generation that admits ordinary scanning and reflection.
+                const state = await resumePairing(host, {
+                    reconcileCompleted: true,
+                    handoffOnly: true,
+                    log: () => {},
+                });
+                if (control.hasUnloaded() || state.phase !== "active") return false;
+                await checkScheduledRecovery(host);
+                if ((await profileBinding(setting.currentSettings())) !== binding)
+                    throw new Error("The selected profile changed during pairing.");
+                const identity = await readPouchIdentity(database.localDatabase.localDatabase);
+                if (!identity) throw new Error("Cannot identify the paired database.");
+                await setting.savePartialSettings({
+                    isConfigured: true,
+                    localDatabaseIdentity: encodeIdentity(identity.name, identity.pouchId),
+                    suspendParseReplicationResult: false,
+                    suspendFileWatching: false,
+                });
+                await keyValueDB.kvDB.del(PENDING_PAIR);
+                return !control.hasUnloaded();
+            }
             let completed: DeepSpeakProgressResult | undefined;
             const run: DeepSpeakProgressData["run"] = async (cancel, signal, log) => {
                 if (control.hasUnloaded() || (await profileBinding(setting.currentSettings())) !== binding)
@@ -64,17 +91,16 @@ export function registerDeepSpeakPairing(host: Host) {
             await checkScheduledRecovery(host);
             if ((await profileBinding(setting.currentSettings())) !== binding)
                 throw new Error("The selected profile changed during pairing.");
-            const identity = await readPouchIdentity(database.localDatabase.localDatabase);
-            if (!identity) throw new Error("Cannot identify the paired database.");
-            await setting.savePartialSettings({
-                isConfigured: choice === "paired",
-                ...(choice === "paired"
-                    ? { localDatabaseIdentity: encodeIdentity(identity.name, identity.pouchId) }
-                    : {}),
-                suspendParseReplicationResult: false,
-                suspendFileWatching: false,
-            });
-            await keyValueDB.kvDB.del(PENDING_PAIR);
+            if (choice === "paired") {
+                await keyValueDB.kvDB.set(PENDING_PAIR, "activate-" + binding);
+            } else {
+                await setting.savePartialSettings({
+                    isConfigured: false,
+                    suspendParseReplicationResult: false,
+                    suspendFileWatching: false,
+                });
+                await keyValueDB.kvDB.del(PENDING_PAIR);
+            }
             appLifecycle.performRestart();
         } catch (error) {
             API.addLog(
@@ -83,7 +109,7 @@ export function registerDeepSpeakPairing(host: Host) {
                 "deepspeak-pairing"
             );
         }
-        // Never enter the ordinary startup scanner in a pairing generation.
+        // A wizard or an interrupted handoff must not start the normal scanner.
         return false;
     }, OBSIDIAN_LAYOUT_PRIORITY.pairing);
     return () => !!reservation || setting.currentSettings().isConfigured === true;

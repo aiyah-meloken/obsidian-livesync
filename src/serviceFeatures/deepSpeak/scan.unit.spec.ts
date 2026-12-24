@@ -24,10 +24,29 @@ const makeHost = () => {
         storage,
         files,
         accepts: (path: string) => Promise.resolve(path !== "excluded.md"),
+        validPath: (_path: string) => true,
         tooLarge: () => false,
     };
 };
 
+it("refuses paths that the native receiver cannot write", async () => {
+    const host = makeHost();
+    host.files.set("topic#1.md", "T");
+    host.validPath = (path) => !path.includes("#");
+    await expect(scan(host)).rejects.toThrow(/topic#1\.md/);
+});
+it("binds all native required tweaks and refuses unrepresented selection rules", async () => {
+    const opts = createNewVaultSettings();
+    const key = await scopeKey(opts);
+    for (const extra of [
+        { longLineThreshold: opts.longLineThreshold + 1 },
+        { enableCompression: !opts.enableCompression },
+        { usePluginSyncV2: !opts.usePluginSyncV2 },
+    ])
+        expect(await scopeKey({ ...opts, ...extra })).not.toBe(key);
+    await expect(scopeKey({ ...opts, pathNormalizationVersion: 0 })).rejects.toThrow();
+    await expect(scopeKey({ ...opts, useIgnoreFiles: true })).rejects.toThrow();
+});
 it("applies normal target filtering and revalidates file bytes before materialising", async () => {
     const host = makeHost();
     const m = await scan(host);

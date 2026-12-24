@@ -53,6 +53,7 @@ import {
     settingsEqual,
 } from "./settingsPersistence";
 import {
+    ExistingCopyState,
     inspectLegacyState,
     isMutatingCommand,
     isReconstructionCommand,
@@ -94,7 +95,7 @@ Commands:
     p2p-sync <peer> <timeout>
                             Sync with the specified peer-id or peer-name
     p2p-host                Start P2P host mode and wait until interrupted
-    pair-existing [cancel]  Pair two existing copies through DeepSpeak or cancel an uncommitted pairing
+    pair-existing [cancel]  Pair two existing copies through DeepSpeak (--vault required) or cancel an uncommitted pairing
     rebuild                 Rebuild local and remote databases from the selected Vault (requires --force)
     fetch                   Replace the local database with remote state and reflect it to the Vault (requires --force)
     fetch-fast              Stream CouchDB changes into a fresh local database and reflect it to the Vault (requires --force)
@@ -476,7 +477,15 @@ export async function main(
     }
 
     settingsPath = await fs.realpath(settingsPath).catch(() => settingsPath);
+    const pairing = new ExistingCopyState(databasePath, vaultPath, settingsPath);
     const reconstruction = new ReconstructionState(databasePath, vaultPath, settingsPath);
+    try {
+        pairing.prepare(options);
+    } catch (error) {
+        writeStderrLine(standardIo, "[Error] Existing-copy pairing:", error);
+        process.exit(1);
+        return;
+    }
     try {
         reconstruction.prepare(options.command, options.force ?? false, options.writeSettings ?? false);
     } catch (error) {
@@ -740,11 +749,7 @@ export async function main(
                 writeStderrLine(standardIo, `[Legacy state] ${details}. ${action} ${advice}`);
             }
         }
-        if (
-            options.command !== "pair-existing" &&
-            (await core.services.keyValueDB.kvDB.get("deepspeak-pairing")) === true
-        )
-            throw new Error("Existing-copy pairing is pending. Resume pair-existing or finish its cancellation first.");
+        pairing.prepare(options);
         const settingsAfterLoadText = latestPreparedSettingsText
             ? preserveStoredSetting(latestPreparedSettingsText, originalSettingsText, "useIndexedDBAdapter")
             : originalSettingsText;

@@ -13,7 +13,14 @@ import {
     type RangeDescriptor,
 } from "@/common/core/replication/deepSpeak/manifest";
 import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
-import { checkedState, JournalTransport, digest, type PairingOptions, type PairingState } from "./journalTransport";
+import {
+    checkedState,
+    JournalTransport,
+    MessageVerificationError,
+    digest,
+    type PairingOptions,
+    type PairingState,
+} from "./journalTransport";
 import { LocalArchive, type PairingHost, scanner } from "./localArchive";
 import { scan, scopeKey } from "./scan";
 
@@ -168,14 +175,19 @@ async function negotiate(
                 await replica.markRemoteLocked(settings, true, false);
             } else {
                 // Never create a second salt on B. First prove that A's message is readable.
+                const summary = await wire.get<Summary>("summary").catch(async (error: unknown) => {
+                    if (error instanceof MessageVerificationError) await wire.notice("error");
+                    throw error;
+                });
                 try {
-                    const summary = await wire.get<Summary>("summary");
                     verifySummary(own, summary);
-                    await replica.markRemoteResolved(settings);
                 } catch (error) {
                     await wire.notice("error");
                     throw error;
                 }
+                // A failed milestone write is retryable. Never turn a local
+                // transport problem into a permanent peer rejection.
+                await replica.markRemoteResolved(settings);
             }
         }
         await wire.send("summary", own);
@@ -213,7 +225,8 @@ async function finish(
     wire: JournalTransport,
     proof: string,
     replica: LiveSyncJournalReplicator,
-    archive: LocalArchive
+    archive: LocalArchive,
+    reconcileCompleted = false
 ) {
     for (;;) {
         const s = await wire.state();
@@ -233,7 +246,7 @@ async function finish(
                 break;
             case "adopt":
                 wire.log($msg("DeepSpeak.Restore"));
-                await archive.adopt(s, replica.simpleStore);
+                await archive.adopt(s, replica.simpleStore, reconcileCompleted);
                 wire.log("Pairing complete. Ordinary synchronisation can resume.");
                 return s;
             default:
@@ -255,19 +268,36 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
     const archive = new LocalArchive(host, wire, settings);
     try {
         let state = await wire.state();
+        if (options.handoffOnly && (cancel || state.phase !== "active"))
+            throw new Error("Cannot resume the confirmed pairing. Check the original local connection.");
         if (state.phase === "busy")
             throw new Error("DeepSpeak already has synchronisation history. Choose an unused data directory.");
         const db = host.services.database.localDatabase.localDatabase;
-        if (cancel && state.phase === "empty") return state;
+        if (cancel && state.phase === "empty" && !options.reconcileCompleted) return state;
         if (state.phase === "empty" && (await db.info()).update_seq !== 0)
             throw new Error("Pairing needs a new local database.");
         const identity = await readPouchIdentity(db);
         if (!identity || !(await replica.initializeDatabaseForReplication()))
             throw new Error("Cannot identify the local database.");
         const database = await commitment(identity.pouchId);
-        const owner = await commitment([database, replica.nodeid, scope, client.hash, settings.secretKey]);
+        const owner = await commitment([
+            database,
+            replica.nodeid,
+            scope,
+            client.hash,
+            settings.secretKey,
+            settings.activeConfigurationId,
+            options.localBinding,
+        ]);
+        if (cancel && state.phase === "empty") {
+            // The service may have reset before its reply was delivered.
+            options.reserve?.(owner, null, true);
+            return state;
+        }
         if (state.local && state.owner !== owner)
             throw new Error("This session belongs to another database, profile, or file selection.");
+        if (state.local && (state.phase !== "active" || options.reconcileCompleted))
+            options.reserve?.(owner, state.local);
         if (cancel) {
             if (state.phase === "active" || state.phase === "committed" || state.received.includes("commit"))
                 throw new Error($msg("DeepSpeak.Committed"));
@@ -277,7 +307,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
                 wire.log("Cancellation requested. Finish cancellation on both devices.");
                 return wire.state();
             }
-            if (state.pending) {
+            if (state.pending || state.waitingForWithdrawal) {
                 wire.log("Waiting for the other device to receive the cancellation. Keep DeepSpeak connected.");
                 return state;
             }
@@ -305,13 +335,16 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
         }
         if (state.phase === "empty") {
             if (await archive.snapshot()) throw new Error("An earlier local pairing exists.");
-            await options.beforeBegin?.();
+            options.reserve?.(owner, null);
             await wire.put("_ds1-begin", owner);
+            state = await wire.state();
+            if (!state.local || state.owner !== owner) throw new Error("Could not reserve this pairing session.");
+            options.reserve?.(owner, state.local);
         }
         state = await wire.waitFor($msg("DeepSpeak.WaitInvite"), (s) => !!s.peer && s.owner === owner);
         const sharedScope = await sessionScope(state, scope, settings);
         const proof = await negotiate(host, replica, wire, state, database, sharedScope, archive);
-        return await finish(wire, proof, replica, archive);
+        return await finish(wire, proof, replica, archive, options.reconcileCompleted);
     } finally {
         client.storage.dispose?.();
     }

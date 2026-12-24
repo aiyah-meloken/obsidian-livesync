@@ -6,7 +6,12 @@ import {
     summariseFiles,
     type FileRecord,
 } from "@/common/core/replication/deepSpeak/manifest";
-import type { FilePath, ObsidianLiveSyncSettings, UXFileInfo } from "@vrtmrz/livesync-commonlib/compat/common/types";
+import {
+    TweakValuesShouldMatchedTemplate,
+    type FilePath,
+    type ObsidianLiveSyncSettings,
+    type UXFileInfo,
+} from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { createTextBlob, createBinaryBlob } from "@vrtmrz/livesync-commonlib/compat/common/utils";
 import type { StorageAccess } from "@vrtmrz/livesync-commonlib/compat/interfaces/StorageAccess";
 import { shouldBeIgnored, isPlainText } from "@vrtmrz/livesync-commonlib/compat/string_and_binary/path";
@@ -14,32 +19,22 @@ import { shouldBeIgnored, isPlainText } from "@vrtmrz/livesync-commonlib/compat/
 export interface ScanHost {
     storage: Pick<StorageAccess, "getFiles" | "readHiddenFileBinary">;
     accepts: (path: string) => Promise<boolean>;
+    validPath: (path: string) => boolean;
     tooLarge: (size: number) => boolean;
 }
 
 export async function scopeKey(s: ObsidianLiveSyncSettings) {
-    if (s.syncInternalFiles || s.usePluginSync || s.useEden || s.maxMTimeForReflectEvents > 0) {
+    if (s.pathNormalizationVersion !== 1) throw new Error("Pairing requires NFC path identity on both devices.");
+    if (s.useIgnoreFiles || s.syncInternalFiles || s.usePluginSync || s.useEden || s.maxMTimeForReflectEvents > 0) {
         throw new Error($msg("DeepSpeak.Filter"));
     }
+    const keys = Object.keys(TweakValuesShouldMatchedTemplate) as (keyof typeof TweakValuesShouldMatchedTemplate)[];
     return commitment([
         "deepspeak-pair/1",
-        s.pathNormalizationVersion,
-        s.handleFilenameCaseSensitive,
+        keys.sort().map((key) => [key, s[key]]),
         s.syncIgnoreRegEx,
         s.syncOnlyRegEx,
         s.syncMaxSizeInMB,
-        s.useIgnoreFiles,
-        s.useIgnoreFiles ? s.ignoreFiles : "",
-        s.minimumChunkSize,
-        s.customChunkSize,
-        s.hashAlg,
-        s.chunkSplitterVersion,
-        s.usePathObfuscation,
-        s.encrypt,
-        s.E2EEAlgorithm,
-        s.encryptInternalMetadata,
-        s.idDerivationVersion,
-        s.useDynamicIterationCount,
     ]);
 }
 
@@ -49,6 +44,7 @@ export function scan(host: ScanHost) {
         for (const stub of await storage.getFiles()) {
             const path = stub.path;
             if (stub.isInternal || shouldBeIgnored(path) || !(await host.accepts(path))) continue;
+            if (!host.validPath(path.normalize("NFC"))) throw new Error("Unsupported pairing path: " + path);
             if (host.tooLarge(stub.stat.size)) throw new Error("File exceeds the pairing size limit: " + path);
             // The raw adapter read preserves line endings, BOMs and attachment bytes.
             const bytes = new Uint8Array(await storage.readHiddenFileBinary(path));

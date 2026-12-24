@@ -73,6 +73,7 @@ export function scanner(host: PairingHost): ScanHost {
     return {
         storage: host.serviceModules.storageAccess,
         accepts: (path) => host.services.vault.isTargetFile(path, { skipCaseCollisionCheck: true }),
+        validPath: (path) => host.services.vault.isValidPath(path),
         tooLarge: (size) => host.services.vault.isFileSizeTooLarge(size),
     };
 }
@@ -99,7 +100,18 @@ export class LocalArchive {
     }
     async forget(s: PairingState) {
         const old = await this.snapshot();
-        if (old && old.local === s.local && !old.adopted) await this.records.remove(old);
+        if (
+            s.phase !== "aborted" ||
+            !s.local ||
+            !s.owner ||
+            (old && (old.adopted || old.local !== s.local || old.owner !== s.owner))
+        )
+            throw new Error("Cannot release a different or committed pairing.");
+        if (s.builder) {
+            const { scratch } = await this.openStaging(s.local, s.owner);
+            await scratch.localDatabase.destroy();
+        }
+        if (old) await this.records.remove(old);
     }
     async load(s: PairingState) {
         const stored = await this.snapshot();
@@ -114,13 +126,10 @@ export class LocalArchive {
         return stored;
     }
 
-    async build(s: PairingState, manifest: Manifest, times: InitialTimes[]) {
-        const { local, peer, owner } = s;
-        if (!local || !peer || !owner || s.phase !== "building") throw new Error("No session is reserved.");
-        const attempt = crypto.randomUUID().replace(/-/g, "");
-        const previous = await this.snapshot();
-        if (previous && previous.local !== local) throw new Error("A previous pairing record exists.");
-        await this.wire.put("_ds1-build-" + local, attempt);
+    // Only an empty, randomly named database or an interrupted build
+    // carrying this session's marker may be used or discarded.
+    private async openStaging(local: string, owner: string) {
+        const settings = { ...this.settings, suspendParseReplicationResult: true };
         const services = this.host.services;
         const events = createLiveSyncEventHub();
         const ok = () => Promise.resolve(true);
@@ -132,7 +141,7 @@ export class LocalArchive {
             path: services.path,
             vault: services.vault,
             database,
-            setting: { currentSettings: () => this.settings },
+            setting: { currentSettings: () => settings },
             databaseEvents: {
                 onDatabaseInitialisation: ok,
                 onDatabaseHasReady: ok,
@@ -142,34 +151,45 @@ export class LocalArchive {
             replicator: { onCloseActiveReplication: ok, replicationStatics: { value: {} } },
         };
         const env = { services: isolated };
-        // Reopen only this random, session-specific scratch Pouch after interruption.
-        const create = async () => {
-            const db = new LiveSyncLocalDB("ds-bootstrap-" + local, env as unknown as LiveSyncLocalDBEnv);
-            Object.assign(database, { localDatabase: db });
-            if (
-                !(await db.initializeDatabase()) ||
-                db.localDatabase.name === this.db.name ||
-                (await readPouchIdentity(db.localDatabase))?.pouchId === (await readPouchIdentity(this.db))?.pouchId
-            )
-                throw new Error("An isolated staging database is required.");
-            return db;
-        };
-        let scratch = await create();
-        if ((await scratch.localDatabase.info()).update_seq !== 0) {
-            // A previous attempt can be discarded only with its own private marker.
-            const marker = await scratch.localDatabase.get<{ owner: string }>(recordId);
-            if (marker.owner !== owner) throw new Error("Unknown staging database.");
-            await scratch.localDatabase.destroy();
-            scratch = await create();
-        }
+        const scratch = new LiveSyncLocalDB("ds-bootstrap-" + local, env as unknown as LiveSyncLocalDBEnv);
+        Object.assign(database, { localDatabase: scratch });
+        if (!(await scratch.initializeDatabase())) throw new Error("Cannot open the staging database.");
         const db = scratch.localDatabase;
-        const markers = db as unknown as PouchDB.Database<{ owner: string }>;
-        const marker = await markers.get(recordId).catch((e: unknown) => {
-            if ((e as { status: number }).status !== 404) throw e;
-        });
-        if (!marker) await markers.put({ _id: recordId, owner });
-        else if (marker.owner !== owner) throw new Error("Staging owner mismatch.");
-        let digest: string;
+        const live = await readPouchIdentity(this.db);
+        const temp = await readPouchIdentity(db);
+        if (!live || !temp || temp.name === live.name || temp.pouchId === live.pouchId)
+            throw new Error("An isolated staging database is required.");
+        try {
+            const occupied = (await db.info()).update_seq !== 0;
+            const markers = db as unknown as PouchDB.Database<{ owner: string }>;
+            const marker = await markers.get(recordId).catch((e: unknown) => {
+                if ((e as { status: number }).status !== 404) throw e;
+            });
+            if (marker ? marker.owner !== owner : occupied) throw new Error("Unknown staging database.");
+            if (!marker) await markers.put({ _id: recordId, owner });
+            return { scratch, env, isolated, occupied };
+        } catch (error) {
+            await db.close();
+            throw error;
+        }
+    }
+
+    async build(s: PairingState, manifest: Manifest, times: InitialTimes[]) {
+        const { local, peer, owner } = s;
+        if (!local || !peer || !owner || s.phase !== "building") throw new Error("No session is reserved.");
+        const attempt = crypto.randomUUID().replace(/-/g, "");
+        const previous = await this.snapshot();
+        if (previous && previous.local !== local) throw new Error("A previous pairing record exists.");
+        await this.wire.put("_ds1-build-" + local, attempt);
+        let stage = await this.openStaging(local, owner);
+        if (stage.occupied) {
+            await stage.scratch.localDatabase.destroy();
+            stage = await this.openStaging(local, owner);
+        }
+        const { scratch, env, isolated } = stage;
+        const db = scratch.localDatabase;
+        let proof: string;
+        const hashes: string[] = [];
         try {
             const access = new ServiceDatabaseFileAccessBase(
                 isolated as unknown as ServiceDatabaseFileAccessDependencies
@@ -180,8 +200,7 @@ export class LocalArchive {
                     this.wire.log($msg("DeepSpeak.Build", { COUNT: String(i), TOTAL: String(times.length) }));
                 await storeInitialFile(access, await readVerified(this.host.serviceModules.storageAccess, f), times[i]);
             }
-            const proof = await verifyBaseline(manifest, db, this.idFor);
-            const hashes: string[] = [];
+            proof = await verifyBaseline(manifest, db, this.idFor);
             const storage = archiveStorage(
                 this.wire.client.storage,
                 async (key, bytes) => {
@@ -201,39 +220,89 @@ export class LocalArchive {
             );
             if (!(await writer.sendLocalJournal()) || !hashes.length)
                 throw new Error("Could not archive the initial Journal.");
-            digest = await sha256(utf8.encode(hashes.join("")));
-            // Persist the snapshot before seal. A lost response is recoverable on either side.
-            await this.records.put({
-                _id: recordId,
-                ...(previous ? { _rev: previous._rev } : {}),
-                owner,
-                local,
-                peer,
-                digest,
-                proof,
-                manifest,
-            });
         } finally {
-            await scratch.localDatabase.destroy();
+            await db.destroy();
         }
+        // Validate the actual encrypted, compressed output before either
+        // side commits. The receiver has no live files or durable cursors.
+        this.wire.log($msg("DeepSpeak.Trial"));
+        const trial = await this.openStaging(local, owner);
+        try {
+            if (trial.occupied) throw new Error("Expected an empty trial database.");
+            await this.restore(
+                hashes.length,
+                scratchCheckpoints(),
+                trial.env as unknown as Environment,
+                manifest,
+                proof,
+                "_ds1-seed-" + local + "-" + attempt + "-"
+            );
+        } finally {
+            await trial.scratch.localDatabase.destroy();
+        }
+        const digest = await sha256(utf8.encode(hashes.join("")));
+        // Persist the snapshot before seal. A lost response is recoverable on either side.
+        await this.records.put({
+            _id: recordId,
+            ...(previous ? { _rev: previous._rev } : {}),
+            owner,
+            local,
+            peer,
+            digest,
+            proof,
+            manifest,
+        });
         await this.wire.put("_ds1-seal-" + local + "-" + attempt, digest);
     }
 
-    async adopt(s: PairingState, store: Checkpoints) {
+    private async restore(
+        count: number,
+        store: Checkpoints,
+        env: Environment,
+        manifest: Manifest,
+        proof: string,
+        prefix?: string
+    ) {
+        const seeds = Array.from(
+            { length: count },
+            (_, i) => "0000000000001-s-" + String(i).padStart(8, "0") + "-docs.jsonl.gz"
+        );
+        const storage = archiveStorage(
+            this.wire.client.storage,
+            () => Promise.resolve(false),
+            (from, limit = 1000) => Promise.resolve(seeds.filter((k) => k > from).slice(0, limit))
+        );
+        if (prefix) {
+            const mapping = new Map(seeds.map((key, i) => [key, prefix + i]));
+            storage.downloadWithResult = (key, ignoreCache) => {
+                this.wire.check();
+                return this.wire.client.storage.downloadWithResult(mapping.get(key) ?? key, ignoreCache);
+            };
+        }
+        const receiver = new JournalSyncCore(env.services.setting.currentSettings(), store, env, storage);
+        await receiver.ensureCheckpointCachesAreFresh();
+        if (
+            !(await receiver.receiveRemoteJournal()) ||
+            (await verifyBaseline(manifest, receiver.db, this.idFor)) !== proof
+        )
+            throw new Error("The local Journal could not restore the verified baseline.");
+        const cp = await receiver.getCheckpointInfo();
+        if (!seeds.every((key) => cp.receivedFiles.has(key))) throw new Error("Incomplete local Journal receipt.");
+        // Native deduplication should leave zero outgoing records. Even on
+        // failure the restricted storage cannot send an initial content pack.
+        if (!(await receiver.sendLocalJournal()))
+            throw new Error("The initial Journal still has unrecognised changes.");
+    }
+
+    async adopt(s: PairingState, store: Checkpoints, reconcileCompleted = false) {
         if (s.phase !== "active") throw new Error("Pairing is not committed.");
         let record = await this.load(s);
-        if (record.complete) return;
+        if (record.complete) {
+            if (reconcileCompleted) await this.captureLocalChanges();
+            return;
+        }
         const fresh = !record.adopted;
         if (fresh) {
-            const seeds = Array.from(
-                { length: s.count },
-                (_, i) => "0000000000001-s-" + String(i).padStart(8, "0") + "-docs.jsonl.gz"
-            );
-            const storage = archiveStorage(
-                this.wire.client.storage,
-                () => Promise.resolve(false),
-                (from, limit = 1000) => Promise.resolve(seeds.filter((k) => k > from).slice(0, limit))
-            );
             // Use the real checkpoint store with the final endpoint and bucket.
             // Only our own sealed seeds are visible here, even if A has sent edits.
             const settings = { ...this.settings, suspendParseReplicationResult: true };
@@ -246,19 +315,7 @@ export class LocalArchive {
                     setting: { currentSettings: () => settings },
                 },
             } as unknown as Environment;
-            const receiver = new JournalSyncCore(settings, store, env, storage);
-            await receiver.ensureCheckpointCachesAreFresh();
-            if (
-                !(await receiver.receiveRemoteJournal()) ||
-                (await verifyBaseline(record.manifest, this.db, this.idFor)) !== record.proof
-            )
-                throw new Error("The local Journal could not restore the verified baseline.");
-            const cp = await receiver.getCheckpointInfo();
-            if (!seeds.every((key) => cp.receivedFiles.has(key))) throw new Error("Incomplete local Journal receipt.");
-            // Native deduplication should leave zero outgoing records. Even on
-            // failure the restricted storage cannot send an initial content pack.
-            if (!(await receiver.sendLocalJournal()))
-                throw new Error("The initial Journal still has unrecognised changes.");
+            await this.restore(s.count, store, env, record.manifest, record.proof);
             await this.records.put({ ...record, adopted: true });
             record = await this.load(s);
         }
@@ -278,7 +335,8 @@ export class LocalArchive {
         const docs = await this.db.changes({ since: 0, return_docs: true });
         if (docs.results.filter((row) => !row.deleted).length !== (await this.db.info()).doc_count)
             throw new Error("The database changed during pairing. Resume to retry.");
-        let deleted = 0;
+        const missing: { path: FilePath; rev: string }[] = [];
+        let live = 0;
         for (const row of docs.results) {
             if (row.deleted || row.id.startsWith("h:") || row.id === VERSIONING_DOCID) continue;
             const doc = await this.db.get(row.id, { conflicts: true });
@@ -286,14 +344,10 @@ export class LocalArchive {
                 throw new Error("Unexpected history while capturing local changes.");
             const f = byId.get(row.id);
             if (doc.deleted) continue;
+            live++;
             const path = doc.path as FilePath;
             if (!f) {
-                if (
-                    (await this.host.serviceModules.storageAccess.isExistsIncludeHidden(path)) ||
-                    !(await access.deleteIfCurrent(path, doc._rev))
-                )
-                    throw new Error("Cannot confirm a local deletion during pairing: " + path);
-                deleted++;
+                missing.push({ path, rev: doc._rev });
                 continue;
             }
             if (path !== f.path) throw new Error("Ambiguous rename during pairing: " + path);
@@ -302,6 +356,25 @@ export class LocalArchive {
             const content = readContent(stored);
             const data = typeof content === "string" ? utf8.encode(content) : new Uint8Array(content);
             if ((await sha256(data)) === f.digest) byId.delete(row.id);
+        }
+        // Match the native offline scanner's deletion limit. An empty
+        // Vault during a handoff always needs the original files checked.
+        if (!current.files.length || missing.length > Math.max(10, Math.ceil(live * 0.1)))
+            throw new Error(
+                "Vault is empty or too many local deletions were detected. Check the original Vault before resuming."
+            );
+        for (const { path } of missing) {
+            if (await this.host.serviceModules.storageAccess.isExistsIncludeHidden(path))
+                throw new Error("Cannot confirm a local deletion during pairing: " + path);
+        }
+        if ((await scan(files)).root !== current.root)
+            throw new Error("Files are still changing. Resume pairing when editing has stopped.");
+        for (const { path, rev } of missing) {
+            if (
+                (await this.host.serviceModules.storageAccess.isExistsIncludeHidden(path)) ||
+                !(await access.deleteIfCurrent(path, rev))
+            )
+                throw new Error("Cannot confirm a local deletion during pairing: " + path);
         }
         for (const f of byId.values()) {
             if (!(await access.store(await readVerified(files.storage, f), true, true)))
@@ -313,7 +386,7 @@ export class LocalArchive {
             "Recorded " +
                 byId.size +
                 " changed or added files and " +
-                deleted +
+                missing.length +
                 " deletions before receiving remote edits."
         );
     }

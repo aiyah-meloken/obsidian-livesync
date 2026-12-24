@@ -13,6 +13,7 @@ import {
 } from "@vrtmrz/livesync-commonlib/remote-configurations";
 import { stripAllPrefixes } from "@vrtmrz/livesync-commonlib/compat/string_and_binary/path";
 import { isFetchCommand, type CLICommandContext, type CLIOptions } from "./types";
+import { ExistingCopyState } from "@/apps/cli/runtimeState";
 import { startPairing, cancelBeforeCommit } from "@/serviceFeatures/deepSpeak/pairing";
 import { runFetchCommand } from "./fetch";
 import { getForceRequirementError, toArrayBuffer, toDatabaseRelativePath } from "./utils";
@@ -182,14 +183,14 @@ export async function runCommand(options: CLIOptions, context: CLICommandContext
         if (options.commandArgs.length > 1 || (options.commandArgs.length && options.commandArgs[0] !== "cancel"))
             throw new Error("Expected pair-existing [cancel].");
         const run = options.commandArgs.length ? cancelBeforeCommit : startPairing;
-        const session = core.services.keyValueDB.kvDB;
+        const session = new ExistingCopyState(databasePath, vaultPath, settingsPath);
         const result = await run(core, {
             log: (message) => writeStderrLine(standardIo, "[Pair] " + message),
-            beforeBegin: async () => {
-                await session.set("deepspeak-pairing", true);
-            },
+            reconcileCompleted: session.prepare(options),
+            localBinding: session.binding,
+            reserve: session.reserve.bind(session),
         });
-        if (result.phase === "active" || result.phase === "empty") await session.set("deepspeak-pairing", false);
+        if (result.phase === "active" || result.phase === "empty") session.clear();
         return true;
     }
 
