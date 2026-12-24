@@ -32,8 +32,8 @@
                 if (isSummary) summary = status;
                 else progress = status;
             });
-            if (answer === "paired") progress = msg("DeepSpeak.Success");
-            if (answer === "released") progress = msg("DeepSpeak.Released");
+            if (answer === "paired") setResult("paired");
+            if (answer === "released") setResult("released");
             if (answer === "waiting") progress = msg("DeepSpeak.Again");
         } catch (error) {
             progress = error instanceof Error ? error.message : msg("DeepSpeak.Waiting");
@@ -55,18 +55,12 @@
     {#if busy}<progress class="deepspeak-progress"></progress>{/if}
     {#if confirming}
         <p>{msg("DeepSpeak.Confirm")}</p>
-    {:else if answer === "paired"}
-        <p>{msg("DeepSpeak.After")}</p>
     {:else if !answer}
         <p>{msg("DeepSpeak.Waiting")}</p>
     {/if}
 </Guidance>
 <UserDecisions>
-    {#if answer === "paired"}
-        <Decision title={msg("DeepSpeak.Finish")} important={true} commit={() => setResult("paired")} />
-    {:else if answer === "released"}
-        <Decision title={msg("DeepSpeak.Restart")} important={true} commit={() => setResult("released")} />
-    {:else if busy}
+    {#if busy}
         <Decision title={msg("DeepSpeak.Pause")} commit={() => controller?.abort()} />
     {:else}
         <Decision title={msg("DeepSpeak.Resume")} important={true} commit={() => run()} />

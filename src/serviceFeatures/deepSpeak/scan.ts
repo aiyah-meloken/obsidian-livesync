@@ -55,7 +55,10 @@ export function scan(host: ScanHost) {
     return summariseFiles(records());
 }
 
-export async function readVerified(storage: ScanHost["storage"], record: FileRecord): Promise<UXFileInfo> {
+export async function readVerified(
+    storage: Pick<ScanHost["storage"], "readHiddenFileBinary">,
+    record: FileRecord
+): Promise<UXFileInfo> {
     const bytes = new Uint8Array(await storage.readHiddenFileBinary(record.source));
     if (bytes.length !== record.size || (await sha256(bytes)) !== record.digest)
         throw new Error("File changed during pairing: " + record.source);

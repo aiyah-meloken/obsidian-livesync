@@ -12,7 +12,7 @@ import {
     type Manifest,
     type RangeDescriptor,
 } from "@/common/core/replication/deepSpeak/manifest";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
 import {
     checkedState,
     JournalTransport,
@@ -152,13 +152,14 @@ async function negotiate(
     state: PairingState,
     database: string,
     scope: string,
-    archive: LocalArchive
+    archive: LocalArchive,
+    copy?: PairingOptions["localCopy"]
 ) {
     const settings = host.services.setting.currentSettings();
     const a = state.role === "A";
     if (state.phase === "building") {
         wire.log($msg("DeepSpeak.Check"));
-        const manifest = await scan(scanner(host));
+        const manifest = copy?.manifest ?? (await scan(scanner(host)));
         const own = {
             scope,
             node: replica.nodeid,
@@ -196,7 +197,7 @@ async function negotiate(
         if (!match) return differences(wire, manifest);
         if (!manifest.files.length) throw new Error("The copies are empty. Use ordinary initialisation.");
         const times = await timeTable(wire, state, manifest);
-        await archive.build(state, manifest, times);
+        await archive.build(state, manifest, times, copy);
         state = await wire.state();
     }
     const saved = await archive.load(state);
@@ -212,7 +213,7 @@ async function negotiate(
         throw new Error("The saved snapshot does not belong to this pair.");
     const proof = await commitment(["deepspeak-ready/1", a ? own : peer, a ? peer : own, saved.proof]);
     if (state.phase === "sealed") {
-        if ((await scan(scanner(host))).root !== own.root)
+        if ((copy?.manifest ?? (await scan(scanner(host)))).root !== own.root)
             throw new Error("Local files changed during preparation. Cancel and compare the copies again.");
         await wire.send("ready", proof);
     } else if ((await wire.get<string>("ready", false)) !== proof) {
@@ -259,7 +260,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
     const settings = host.services.setting.currentSettings();
     if (settings.remoteType !== REMOTE_MINIO || !isDeepSpeakStorage(settings))
         throw new Error("Select a local DeepSpeak connection.");
-    if (!settings.encrypt || !settings.passphrase)
+    if (!permitsJournal(settings))
         throw new Error("Enable end-to-end encryption with the same passphrase on both devices.");
     const scope = await scopeKey(settings);
     const replica = new LiveSyncJournalReplicator(host);
@@ -343,7 +344,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
         }
         state = await wire.waitFor($msg("DeepSpeak.WaitInvite"), (s) => !!s.peer && s.owner === owner);
         const sharedScope = await sessionScope(state, scope, settings);
-        const proof = await negotiate(host, replica, wire, state, database, sharedScope, archive);
+        const proof = await negotiate(host, replica, wire, state, database, sharedScope, archive, options.localCopy);
         return await finish(wire, proof, replica, archive, options.reconcileCompleted);
     } finally {
         client.storage.dispose?.();

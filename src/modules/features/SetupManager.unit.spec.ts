@@ -187,6 +187,40 @@ describe("SetupManager", () => {
         vi.restoreAllMocks();
     });
 
+    it("opens the installed first-run panel directly and keeps ordinary setup available", async () => {
+        const { manager, dialogManager } = createSetupManager();
+        manager.firstRunPanel = async () => "cancelled";
+        await manager.startOnBoarding();
+        expect(dialogManager.openWithExplicitCancel).not.toHaveBeenCalled();
+        manager.firstRunPanel = async () => "other";
+        dialogManager.openWithExplicitCancel.mockResolvedValueOnce("cancelled");
+        await manager.startOnBoarding();
+        expect(dialogManager.openWithExplicitCancel).toHaveBeenCalledOnce();
+    });
+
+    it("opens sync controls from Quick Setup after activation, without intercepting other remotes", async () => {
+        const { manager, setting, dialogManager } = createSetupManager();
+        const open = vi.fn(async () => "cancelled" as const);
+        manager.firstRunPanel = open;
+        Object.assign(setting.settings, {
+            ...deepSpeakConnection(
+                "sls+s3://deepspeak:" +
+                    "x".repeat(48) +
+                    "@127.0.0.1:18765/?endpoint=http%3A%2F%2F127.0.0.1%3A18765&bucket=deepspeak&region=us-east-1&pathStyle=true&useProxy=true"
+            )!,
+            remoteType: "MINIO",
+            isConfigured: true,
+        });
+        await manager.startOnBoarding();
+        expect(open).toHaveBeenCalledOnce();
+        expect(dialogManager.openWithExplicitCancel).not.toHaveBeenCalled();
+        setting.settings.endpoint = "https://example.com";
+        dialogManager.openWithExplicitCancel.mockResolvedValueOnce("cancelled");
+        await manager.startOnBoarding();
+        expect(open).toHaveBeenCalledOnce();
+        expect(dialogManager.openWithExplicitCancel).toHaveBeenCalledOnce();
+    });
+
     it.each([UserMode.ExistingUser, UserMode.NewUser])(
         "offers matching-copy setup on a fresh DeepSpeak endpoint for %s",
         async (mode) => {
@@ -237,7 +271,7 @@ describe("SetupManager", () => {
                 pathNormalizationVersion: 1,
             });
             expect(core.services.keyValueDB.kvDB.get("deepspeak-pairing-v1")).toMatch(/^setup-[0-9a-f]{64}$/);
-            expect(core.services.appLifecycle.performRestart).toHaveBeenCalledOnce();
+            expect(core.services.appLifecycle.performRestart).not.toHaveBeenCalled();
         }
     );
 

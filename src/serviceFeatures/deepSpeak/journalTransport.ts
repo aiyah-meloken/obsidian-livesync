@@ -3,6 +3,7 @@ import { delay } from "octagonal-wheels/promises";
 import type { JournalSyncCore } from "@vrtmrz/livesync-commonlib/compat/replication/journal/JournalSyncCore";
 import type { ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import type { LocalCopy } from "./offline";
 
 const phases = ["empty", "busy", "building", "sealed", "prepared", "committed", "active", "aborted"] as const;
 export type PairingState = {
@@ -65,6 +66,7 @@ export function openPayload(key: string, bytes: Uint8Array) {
 }
 
 export type PairingOptions = {
+    localCopy?: LocalCopy;
     log: (message: string, summary?: boolean) => void;
     signal?: AbortSignal;
     waitMs?: number;

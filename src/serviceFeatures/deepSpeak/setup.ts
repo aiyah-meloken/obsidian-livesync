@@ -5,7 +5,7 @@ import {
 } from "@vrtmrz/livesync-commonlib/compat/common/models/redflag.const";
 import type { ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/models/setting.const";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isDeepSpeakStorage, permitsJournal } from "@/common/core/settings/deepSpeak";
 import { commitment } from "@/common/core/replication/deepSpeak/manifest";
 import type { PairingHost } from "./localArchive";
 import { checkedState } from "./journalTransport";
@@ -44,7 +44,7 @@ export async function schedulePairing(
     accepted: Partial<ObsidianLiveSyncSettings>,
     preview: ObsidianLiveSyncSettings
 ) {
-    const { setting, appLifecycle, keyValueDB } = host.services;
+    const { setting, keyValueDB } = host.services;
     const current = setting.currentSettings();
     if (
         current.isConfigured ||
@@ -53,8 +53,7 @@ export async function schedulePairing(
         current.suspendParseReplicationResult ||
         !isDeepSpeakStorage(preview) ||
         !preview.activeConfigurationId ||
-        !preview.encrypt ||
-        !preview.passphrase ||
+        !permitsJournal(preview) ||
         (await keyValueDB.kvDB.get(PENDING_PAIR))
     )
         throw new Error("Use a new, unsuspended Vault and an encrypted DeepSpeak connection.");
@@ -75,5 +74,4 @@ export async function schedulePairing(
         await keyValueDB.kvDB.del(PENDING_PAIR);
         throw e;
     }
-    appLifecycle.performRestart();
 }

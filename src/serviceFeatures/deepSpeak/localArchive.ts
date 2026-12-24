@@ -1,20 +1,15 @@
 import { $msg } from "@/common/translation";
-import { readPouchIdentity } from "@vrtmrz/livesync-commonlib/compat/pouchdb/localDatabaseIdentity";
 import type { NecessaryServices } from "@vrtmrz/livesync-commonlib/compat/interfaces/ServiceModule";
 import type { FilePath, ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { VERSIONING_DOCID } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { readContent } from "@vrtmrz/livesync-commonlib/compat/common/utils";
-import { createLiveSyncEventHub } from "@vrtmrz/livesync-commonlib/context";
-import { LiveSyncLocalDB, type LiveSyncLocalDBEnv } from "@vrtmrz/livesync-commonlib/compat/pouchdb/LiveSyncLocalDB";
-import {
-    ServiceDatabaseFileAccessBase,
-    type ServiceDatabaseFileAccessDependencies,
-} from "@vrtmrz/livesync-commonlib/compat/serviceModules/ServiceDatabaseFileAccessBase";
 import { JournalSyncCore } from "@vrtmrz/livesync-commonlib/compat/replication/journal/JournalSyncCore";
 import { type Manifest, sha256 } from "@/common/core/replication/deepSpeak/manifest";
 import type { PairingState, JournalTransport } from "./journalTransport";
 import { scan, readVerified, type ScanHost } from "./scan";
-import { storeInitialFile, type InitialTimes } from "./initialEntries";
+import type { InitialTimes } from "./initialEntries";
+import { prepareSeed, type LocalCopy } from "./offline";
+import { openIsolated, recordId } from "./isolated";
 import { verifyBaseline } from "./verifyBaseline";
 
 type Environment = ConstructorParameters<typeof JournalSyncCore>[2];
@@ -34,7 +29,6 @@ type Snapshot = {
     adopted?: boolean;
     complete?: boolean;
 };
-const recordId = "_local/deepspeak-pair-v1";
 const utf8 = new TextEncoder();
 
 function scratchCheckpoints(): Checkpoints {
@@ -108,7 +102,7 @@ export class LocalArchive {
         )
             throw new Error("Cannot release a different or committed pairing.");
         if (s.builder) {
-            const { scratch } = await this.openStaging(s.local, s.owner);
+            const { scratch } = await openIsolated(this.host, this.settings, s.local, s.owner);
             await scratch.localDatabase.destroy();
         }
         if (old) await this.records.remove(old);
@@ -126,80 +120,30 @@ export class LocalArchive {
         return stored;
     }
 
-    // Only an empty, randomly named database or an interrupted build
-    // carrying this session's marker may be used or discarded.
-    private async openStaging(local: string, owner: string) {
-        const settings = { ...this.settings, suspendParseReplicationResult: true };
-        const services = this.host.services;
-        const events = createLiveSyncEventHub();
-        const ok = () => Promise.resolve(true);
-        const database = { createPouchDBInstance: services.database.createPouchDBInstance.bind(services.database) };
-        const isolated = {
-            API: services.API,
-            context: { events },
-            events,
-            path: services.path,
-            vault: services.vault,
-            database,
-            setting: { currentSettings: () => settings },
-            databaseEvents: {
-                onDatabaseInitialisation: ok,
-                onDatabaseHasReady: ok,
-                onCloseDatabase: ok,
-                onUnloadDatabase: ok,
-            },
-            replicator: { onCloseActiveReplication: ok, replicationStatics: { value: {} } },
-        };
-        const env = { services: isolated };
-        const scratch = new LiveSyncLocalDB("ds-bootstrap-" + local, env as unknown as LiveSyncLocalDBEnv);
-        Object.assign(database, { localDatabase: scratch });
-        if (!(await scratch.initializeDatabase())) throw new Error("Cannot open the staging database.");
-        const db = scratch.localDatabase;
-        const live = await readPouchIdentity(this.db);
-        const temp = await readPouchIdentity(db);
-        if (!live || !temp || temp.name === live.name || temp.pouchId === live.pouchId)
-            throw new Error("An isolated staging database is required.");
-        try {
-            const occupied = (await db.info()).update_seq !== 0;
-            const markers = db as unknown as PouchDB.Database<{ owner: string }>;
-            const marker = await markers.get(recordId).catch((e: unknown) => {
-                if ((e as { status: number }).status !== 404) throw e;
-            });
-            if (marker ? marker.owner !== owner : occupied) throw new Error("Unknown staging database.");
-            if (!marker) await markers.put({ _id: recordId, owner });
-            return { scratch, env, isolated, occupied };
-        } catch (error) {
-            await db.close();
-            throw error;
-        }
-    }
-
-    async build(s: PairingState, manifest: Manifest, times: InitialTimes[]) {
+    async build(s: PairingState, manifest: Manifest, times: InitialTimes[], copy?: LocalCopy) {
         const { local, peer, owner } = s;
         if (!local || !peer || !owner || s.phase !== "building") throw new Error("No session is reserved.");
         const attempt = crypto.randomUUID().replace(/-/g, "");
         const previous = await this.snapshot();
         if (previous && previous.local !== local) throw new Error("A previous pairing record exists.");
         await this.wire.put("_ds1-build-" + local, attempt);
-        let stage = await this.openStaging(local, owner);
-        if (stage.occupied) {
-            await stage.scratch.localDatabase.destroy();
-            stage = await this.openStaging(local, owner);
-        }
-        const { scratch, env, isolated } = stage;
+        const { scratch, env, release } = await prepareSeed(
+            this.host,
+            local,
+            owner,
+            manifest,
+            times,
+            (i) => {
+                this.wire.check();
+                if (i % 250 === 0)
+                    this.wire.log($msg("DeepSpeak.Build", { COUNT: String(i), TOTAL: String(times.length) }));
+            },
+            copy
+        );
         const db = scratch.localDatabase;
         let proof: string;
         const hashes: string[] = [];
         try {
-            const access = new ServiceDatabaseFileAccessBase(
-                isolated as unknown as ServiceDatabaseFileAccessDependencies
-            );
-            for (const [i, f] of manifest.files.entries()) {
-                this.wire.check();
-                if (i % 250 === 0)
-                    this.wire.log($msg("DeepSpeak.Build", { COUNT: String(i), TOTAL: String(times.length) }));
-                await storeInitialFile(access, await readVerified(this.host.serviceModules.storageAccess, f), times[i]);
-            }
             proof = await verifyBaseline(manifest, db, this.idFor);
             const storage = archiveStorage(
                 this.wire.client.storage,
@@ -221,12 +165,12 @@ export class LocalArchive {
             if (!(await writer.sendLocalJournal()) || !hashes.length)
                 throw new Error("Could not archive the initial Journal.");
         } finally {
-            await db.destroy();
+            await release();
         }
         // Validate the actual encrypted, compressed output before either
         // side commits. The receiver has no live files or durable cursors.
         this.wire.log($msg("DeepSpeak.Trial"));
-        const trial = await this.openStaging(local, owner);
+        const trial = await openIsolated(this.host, this.settings, local, owner);
         try {
             if (trial.occupied) throw new Error("Expected an empty trial database.");
             await this.restore(

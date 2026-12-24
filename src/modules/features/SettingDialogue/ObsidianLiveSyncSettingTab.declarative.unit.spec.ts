@@ -155,6 +155,7 @@ type SettingsTabOptions = {
 function createSettingsTab(options: SettingsTabOptions = {}): ObsidianLiveSyncSettingTab {
     const syncGuardSettings: SyncGuardSettings = { ...DEFAULT_SYNC_GUARD_SETTINGS };
     const core = {
+        getModule: () => ({ hasDesktopSetup: false }),
         settings: { ...DEFAULT_SETTINGS, useAdvancedMode: true },
         confirm: {
             askInPopup: vi.fn(),
@@ -434,6 +435,15 @@ describe("ObsidianLiveSyncSettingTab native page lifecycle", () => {
             "Enable LiveSync",
         ]);
         expect(collectPages(definitions).some(({ name }) => name.endsWith(" Setup"))).toBe(false);
+    });
+
+    it("labels the existing quick setup button for the local DeepSpeak plugin", () => {
+        const tab = createSettingsTab();
+        Object.assign(tab.core, { getModule: () => ({ hasDesktopSetup: true }) });
+        const group = tab.getSettingDefinitions().find(
+            (item): item is SettingDefinitionGroup => isGroup(item) && item.heading === "🧙‍♂️ Quick Setup"
+        );
+        expect(group?.items?.map(({ name }) => name)).toContain("DeepSpeak");
     });
 
     it("constructs custom page state only when opened and disposes each rendered scope", () => {

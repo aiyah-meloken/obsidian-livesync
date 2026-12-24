@@ -10,6 +10,7 @@ import {
 } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { normaliseAcceptUnencryptedContent } from "@vrtmrz/livesync-commonlib/settings";
 import { createNewVaultSettings } from "@/common/core/settings/newVaultSettings";
+import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
 import { prepareManualP2PProfile, prepareManualStorageProfile } from "./SetupWizard/manualRemoteSettings";
 import {
     disabledSetupSettings,
@@ -111,6 +112,14 @@ export type ApplySettingsWithInitialisationChoiceOptions = {
  * Setup Manager to handle onboarding and configuration setup
  */
 export class SetupManager extends AbstractModule {
+    firstRunPanel?: () => Promise<"other" | "cancelled">;
+    get hasDesktopSetup() {
+        return (
+            !!this.firstRunPanel &&
+            (!this.settings.isConfigured ||
+                (this.settings.remoteType === REMOTE_MINIO && isDeepSpeakStorage(this.settings)))
+        );
+    }
     private p2pSetupConnectionProbe?: P2PConnectionProbeAdmission;
 
     // /**
@@ -184,6 +193,7 @@ export class SetupManager extends AbstractModule {
      * @returns Promise that resolves to true if onboarding completed successfully, false otherwise
      */
     async startOnBoarding(): Promise<boolean> {
+        if (this.hasDesktopSetup && (await this.firstRunPanel?.()) !== "other") return false;
         const isUserNewOrExisting = await this.dialogManager.openWithExplicitCancel(Intro);
         if (isUserNewOrExisting === "new-user") {
             await this.onOnboard(UserMode.NewUser);
@@ -405,6 +415,7 @@ export class SetupManager extends AbstractModule {
                                 (settings) => this.services.setting.adjustSettings(settings)
                             );
                             await schedulePairing(this.core, prepared.accepted, prepared.preview);
+                            await this.firstRunPanel?.();
                             return false;
                         }
                         if (mode !== "ordinary") return false;

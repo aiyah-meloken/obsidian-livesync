@@ -45,7 +45,7 @@
         </Option>
         <Option
             selectedValue={TYPE_BUCKET}
-            title={translateMessage("Ui.SetupWizard.SetupRemote.BucketOption") + " / DeepSpeak"}
+            title={translateMessage("Ui.SetupWizard.SetupRemote.BucketOption")}
             bind:value={userType}
         >
             {translateMessage("Ui.SetupWizard.SetupRemote.BucketOptionDesc")}

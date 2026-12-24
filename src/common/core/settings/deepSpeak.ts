@@ -1,5 +1,9 @@
 import { ConnectionStringParser } from "@vrtmrz/livesync-commonlib/compat/common/ConnectionString";
-import type { BucketSyncSetting } from "@vrtmrz/livesync-commonlib/compat/common/types";
+import {
+    REMOTE_MINIO,
+    type ObsidianLiveSyncSettings,
+    type BucketSyncSetting,
+} from "@vrtmrz/livesync-commonlib/compat/common/types";
 
 /** The same local profile is recognised on import and after LiveSync reloads its settings. */
 export function isDeepSpeakStorage(settings: BucketSyncSetting): boolean {
@@ -25,4 +29,9 @@ export function deepSpeakConnection(input: string): BucketSyncSetting | undefine
     } catch {
         // A parser exception may contain the connection secret.
     }
+}
+
+export function permitsJournal(settings: ObsidianLiveSyncSettings) {
+    if (settings.remoteType !== REMOTE_MINIO || !isDeepSpeakStorage(settings)) return true;
+    return settings.encrypt && !!settings.passphrase?.trim() && !settings.acceptUnencryptedContent;
 }

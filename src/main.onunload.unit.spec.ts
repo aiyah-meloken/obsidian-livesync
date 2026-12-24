@@ -54,6 +54,7 @@ const unusedStartupDependencies: readonly [string, readonly string[]][] = [
     ["./serviceFeatures/syncGuard", ["useSyncGuardFeature"]],
     ["./serviceFeatures/syncGuard/SyncGuardOverlay", ["SyncGuardOverlay"]],
     ["./serviceFeatures/deepSpeak/startup", ["registerDeepSpeakPairing"]],
+    ["./serviceFeatures/deepSpeak/desktop", ["installDesktopSetup"]],
     ["./serviceFeatures/startupLifecycle", ["useStartupLifecycleFeature"]],
     ["./serviceFeatures/useLegacyInlineConversion", ["useLegacyInlineConversion"]],
     ["./serviceFeatures/useJoinedDevices", ["useJoinedDevicesFeature"]],

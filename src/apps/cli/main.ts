@@ -1,5 +1,6 @@
 import { useP2PSettingsPreparation } from "@/serviceFeatures/useP2PSettingsPreparation";
 import { NodeServiceContext, NodeServiceHub } from "./services/NodeServiceHub";
+import { permitsJournal } from "@/common/core/settings/deepSpeak";
 import { LiveSyncBaseCore } from "@/LiveSyncBaseCore";
 import { initialiseServiceModulesCLI } from "./serviceModules/CLIServiceModules";
 import {
@@ -749,6 +750,8 @@ export async function main(
                 writeStderrLine(standardIo, `[Legacy state] ${details}. ${action} ${advice}`);
             }
         }
+        if (!permitsJournal(core.services.setting.currentSettings()))
+            throw new Error("Enable LiveSync end-to-end encryption before using a DeepSpeak Journal.");
         pairing.prepare(options);
         const settingsAfterLoadText = latestPreparedSettingsText
             ? preserveStoredSetting(latestPreparedSettingsText, originalSettingsText, "useIndexedDBAdapter")
