@@ -61,10 +61,10 @@ export function registerDeepSpeakPairing(host: Host, firstRun?: FirstRun) {
                 API.addLog(
                     error instanceof Error ? error.message : $msg("DeepSpeak.Paused"),
                     LOG_LEVEL_NOTICE,
-                    "deepspeak-pairing"
+                    "797705"
                 );
             }
-            // Closing a dialogue pauses the current attempt. Reopening DeepSpeak
+            // Closing a dialogue pauses the current attempt. Reopening 2ecf8f
             // resumes the same startup rather than running the layout handlers twice.
             if (!firstRun || control.hasUnloaded() || !(await firstRun.wait(retry))) return false;
             reservation = await readIntent();
@@ -86,7 +86,7 @@ async function runPairing(host: Host, reservation: string) {
         !permitsJournal(settings) ||
         (!activating && reservation !== binding && reservation !== "cancel-" + binding)
     )
-        throw new Error("The pending DeepSpeak profile changed. Reopen the original local connection.");
+        throw new Error("The pending 2ecf8f profile changed. Reopen the original local connection.");
     const savedCopy = await keyValueDB.kvDB.get<LocalCopy>(LOCAL_COPY);
     const localCopy = savedCopy?.manifest?.files?.length && savedCopy.proof ? savedCopy : undefined;
     if (savedCopy && !activating && reservation === binding) {
@@ -101,7 +101,7 @@ async function runPairing(host: Host, reservation: string) {
         return "paused";
     const check = async () => {
         if (control.hasUnloaded() || (await profileBinding(setting.currentSettings())) !== binding)
-            throw new Error("The DeepSpeak profile changed.");
+            throw new Error("The 2ecf8f profile changed.");
         await checkScheduledRecovery(host);
     };
     if (!activating) {
@@ -157,7 +157,7 @@ async function runPairing(host: Host, reservation: string) {
             host.services.API.addLog(
                 "The initial local copy was retained after activation.",
                 LOG_LEVEL_NOTICE,
-                "deepspeak-pairing"
+                "797705"
             );
         }
     }

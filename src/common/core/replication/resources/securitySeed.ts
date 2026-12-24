@@ -1,10 +1,10 @@
+import { PrivateJournal } from "@/common/core/replication/privateJournal";
 import type { RemoteDBSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import type { SecuritySeedResourceFactory } from "@vrtmrz/livesync-commonlib/replication";
 import {
     LiveSyncCouchDBReplicator,
     type LiveSyncCouchDBReplicatorEnv,
 } from "@vrtmrz/livesync-commonlib/compat/replication/couchdb/LiveSyncReplicator";
-import { LiveSyncJournalReplicator } from "@vrtmrz/livesync-commonlib/compat/replication/journal/LiveSyncJournalReplicator";
 import { createReplicatorDisposer, snapshotRemoteSettings, type ResourceReplicator } from "./shared";
 
 /** Host environment sufficient to construct either Security Seed resource. */
@@ -48,5 +48,5 @@ export function createCouchDBSecuritySeedResourceFactory(host: SecuritySeedResou
 export function createObjectStorageSecuritySeedResourceFactory(
     host: SecuritySeedResourceHost
 ): SecuritySeedResourceFactory {
-    return createSecuritySeedResourceFactory(() => new LiveSyncJournalReplicator(host));
+    return createSecuritySeedResourceFactory(() => new PrivateJournal(host));
 }

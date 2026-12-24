@@ -443,7 +443,7 @@ describe("ObsidianLiveSyncSettingTab native page lifecycle", () => {
         const group = tab.getSettingDefinitions().find(
             (item): item is SettingDefinitionGroup => isGroup(item) && item.heading === "🧙‍♂️ Quick Setup"
         );
-        expect(group?.items?.map(({ name }) => name)).toContain("DeepSpeak");
+        expect(group?.items?.map(({ name }) => name)).toContain("2ecf8f");
     });
 
     it("constructs custom page state only when opened and disposes each rendered scope", () => {

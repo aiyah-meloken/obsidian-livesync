@@ -46,7 +46,7 @@ export function checkedState(raw: unknown): PairingState {
         (["sealed", "prepared", "committed", "active"].includes(s.phase) &&
             (!s.peer || !s.builder || !s.count || !digest(s.digest)))
     )
-        throw new Error("This DeepSpeak endpoint cannot confirm pairing protocol version 1.");
+        throw new Error("This 2ecf8f endpoint cannot confirm pairing protocol version 1.");
     return s;
 }
 
@@ -61,7 +61,7 @@ export function boundPayload(key: string, data: Uint8Array) {
 }
 export function openPayload(key: string, bytes: Uint8Array) {
     const header = utf8.encode(key + "\n");
-    if (!header.every((b, i) => bytes[i] === b)) throw new Error("Incorrect DeepSpeak session or encryption settings.");
+    if (!header.every((b, i) => bytes[i] === b)) throw new Error("Incorrect 2ecf8f session or encryption settings.");
     return bytes.slice(header.length);
 }
 
@@ -85,7 +85,7 @@ export class JournalTransport {
         settings: ObsidianLiveSyncSettings,
         private options: PairingOptions
     ) {
-        if (!isDeepSpeakStorage(settings)) throw new Error("Select a local DeepSpeak connection first.");
+        if (!isDeepSpeakStorage(settings)) throw new Error("Select a local 2ecf8f connection first.");
         this.settings = settings;
     }
     log(message: string, summary = false) {
@@ -98,7 +98,7 @@ export class JournalTransport {
     async read(key: string) {
         const result = await this.client.storage.downloadWithResult(key, true);
         if (result.status !== "available")
-            throw new Error("Cannot read the pairing record. Check the local DeepSpeak service and version.");
+            throw new Error("Cannot read the pairing record. Check the local 2ecf8f service and version.");
         return new Uint8Array(result.value);
     }
     async put(key: string, data: string | Uint8Array) {
@@ -111,7 +111,7 @@ export class JournalTransport {
             ))
         )
             throw new Error(
-                "DeepSpeak did not accept the pairing record. Resume with the original database and connection."
+                "2ecf8f did not accept the pairing record. Resume with the original database and connection."
             );
     }
     async state() {
@@ -125,7 +125,7 @@ export class JournalTransport {
                 (old.peer && old.peer !== s.peer) ||
                 (old.digest && (old.digest !== s.digest || old.count !== s.count)))
         )
-            throw new Error("DeepSpeak pairing changed while waiting. Ordinary synchronisation remains paused.");
+            throw new Error("2ecf8f pairing changed while waiting. Ordinary synchronisation remains paused.");
         if (s.local) this.session = s;
         return s;
     }

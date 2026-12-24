@@ -1,3 +1,4 @@
+import { PrivateJournal } from "@/common/core/replication/privateJournal";
 import { REMOTE_COUCHDB, REMOTE_MINIO, type RemoteDBSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import {
     CAPABILITY_NOT_APPLICABLE,
@@ -22,7 +23,6 @@ import {
     LiveSyncCouchDBReplicator,
     type LiveSyncCouchDBReplicatorEnv,
 } from "@vrtmrz/livesync-commonlib/compat/replication/couchdb/LiveSyncReplicator";
-import { LiveSyncJournalReplicator } from "@vrtmrz/livesync-commonlib/compat/replication/journal/LiveSyncJournalReplicator";
 import {
     getCouchDBReplicatorConfigurationIdentity,
     getObjectStorageReplicatorConfigurationIdentity,
@@ -135,7 +135,7 @@ export function createCentralReplicatorProviderDefinitions(
             isConfigured: (settings) =>
                 settings.remoteType === REMOTE_MINIO && !!settings.endpoint?.trim() && !!settings.bucket?.trim(),
             configurationIdentity: getObjectStorageReplicatorConfigurationIdentity,
-            create: () => Promise.resolve(new LiveSyncJournalReplicator(host)),
+            create: () => Promise.resolve(new PrivateJournal(host)),
             remoteResources: {
                 [REMOTE_RESOURCE_KINDS.JOINED_DEVICES]: supportedCapability(
                     createObjectStorageJoinedDevicesResourceFactory(host)

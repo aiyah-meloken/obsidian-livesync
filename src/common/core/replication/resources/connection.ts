@@ -1,3 +1,4 @@
+import { PrivateJournal } from "@/common/core/replication/privateJournal";
 import type { RemoteDBSettings } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import type {
     ConnectionProbeFactory,
@@ -128,6 +129,6 @@ export function createCouchDBConnectionProbeFactory(host: ConnectionResourceHost
 export function createObjectStorageConnectionProbeFactory(host: ConnectionResourceHost): ConnectionProbeFactory {
     return (setting) => {
         const snapshot = snapshotRemoteSettings(setting);
-        return Promise.resolve(createObjectStorageConnectionProbe(new LiveSyncJournalReplicator(host), snapshot));
+        return Promise.resolve(createObjectStorageConnectionProbe(new PrivateJournal(host), snapshot));
     };
 }

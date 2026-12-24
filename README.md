@@ -1,3 +1,7 @@
+## Desktop fork
+
+This build displays **e949dd** and connects to **2ecf8f** through the local loopback address. Update both desktop services and both plug-ins together while transfers are idle. Existing local profiles keep their journal checkpoint. The adapter uses short labels for the registered device, vault, platform, versions and local storage. Keep the original LiveSync encryption password. The separate browser chat password is used only in the browser. The physical link checks reachability without authenticating the peer.
+
 # Self-hosted LiveSync
 [Japanese docs](./README_ja.md) - [Chinese docs](./README_cn.md).
 

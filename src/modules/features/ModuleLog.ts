@@ -1,3 +1,4 @@
+import { localProfile, randomLabel } from "@/common/core/settings/deepSpeak";
 import {
     computed,
     reactive,
@@ -137,9 +138,7 @@ function redactLog(log: string) {
 const showDebugLog = false;
 export const MARK_DONE = "\u{2009}\u{2009}";
 
-type ActiveFileStatus =
-    | { kind: "none"; message: "" }
-    | { kind: "excluded" | "warning"; message: string };
+type ActiveFileStatus = { kind: "none"; message: "" } | { kind: "excluded" | "warning"; message: string };
 
 export class ModuleLog extends AbstractObsidianModule {
     /** The host releases log display subscriptions after the complete asynchronous unload. */
@@ -400,7 +399,8 @@ export class ModuleLog extends AbstractObsidianModule {
 
         const messageLines = [];
         const fileStatus = this.activeFileStatus.value;
-        if (fileStatus.kind !== "none" && !this.hideFileWarningNoticeSetting.value) messageLines.push(fileStatus.message);
+        if (fileStatus.kind !== "none" && !this.hideFileWarningNoticeSetting.value)
+            messageLines.push(fileStatus.message);
         const messages = (await this.services.appLifecycle.getUnresolvedMessages()).flat().filter((e) => e);
         const stringMessages = messages.filter((m): m is string => typeof m === "string"); // for 'startsWith'
         const networkMessages = stringMessages.filter((m) => m.startsWith(MARK_LOG_NETWORK_ERROR));
@@ -598,7 +598,12 @@ ${stringifyYaml(info)}
         if (this.settings && !this.settings.showVerboseLog && level == LOG_LEVEL_VERBOSE) {
             memoOnly = true;
         }
-        const vaultName = this.services.vault.getVaultName();
+        const privateLog = localProfile(this.settings);
+        const vaultName = privateLog ? this.settings.bucket : this.services.vault.getVaultName();
+        if (privateLog) {
+            // Unstructured errors and paths must not reach the file, history or status bar.
+            message = randomLabel();
+        }
         const now = new Date();
         const timestamp = now.toLocaleString();
         let errorInfo = "";

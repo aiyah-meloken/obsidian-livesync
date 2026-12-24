@@ -11,10 +11,11 @@ export function isDeepSpeakStorage(settings: BucketSyncSetting): boolean {
     return (
         Number(port) >= 1024 &&
         Number(port) <= 65535 &&
-        settings.accessKey === "deepspeak" &&
+        ((settings.accessKey === "deepspeak" && settings.bucket === "deepspeak" && settings.region === "us-east-1") ||
+            (settings.accessKey === "f63efc" &&
+                /^e[a-f0-9]{8}$/.test(settings.bucket) &&
+                /^c[a-f0-9]{8}$/.test(settings.region))) &&
         /^[A-Za-z0-9_-]{48}$/.test(settings.secretKey) &&
-        settings.bucket === "deepspeak" &&
-        settings.region === "us-east-1" &&
         !settings.bucketPrefix &&
         !settings.bucketCustomHeaders &&
         settings.forcePathStyle &&
@@ -34,4 +35,24 @@ export function deepSpeakConnection(input: string): BucketSyncSetting | undefine
 export function permitsJournal(settings: ObsidianLiveSyncSettings) {
     if (settings.remoteType !== REMOTE_MINIO || !isDeepSpeakStorage(settings)) return true;
     return settings.encrypt && !!settings.passphrase?.trim() && !settings.acceptUnencryptedContent;
+}
+
+export function legacyProfile(settings: BucketSyncSetting) {
+    return isDeepSpeakStorage(settings) && settings.accessKey === "deepspeak";
+}
+
+// A high-entropy, installation-specific local credential is already shared with
+// the adapter. These identifiers reveal neither a user-chosen name nor an OS.
+export async function privateProfile(secret: string) {
+    const seed = new TextEncoder().encode("3b79/" + secret);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", seed));
+    const token = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+    return { accessKey: "f63efc", bucket: "e" + token.slice(0, 8), region: "c" + token.slice(8, 16) };
+}
+
+export function localProfile(s?: ObsidianLiveSyncSettings) {
+    return s?.remoteType === REMOTE_MINIO && isDeepSpeakStorage(s);
+}
+export function randomLabel() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
 }

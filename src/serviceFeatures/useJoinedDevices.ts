@@ -15,6 +15,8 @@ import {
     getObjectStorageReplicatorConfigurationIdentity,
 } from "@/common/core/replication/configurationIdentity";
 import { $msg } from "@/common/translation";
+import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { labels } from "@/common/core/replication/privateJournal";
 import { OPEN_JOINED_DEVICES } from "./joinedDevices/command";
 import { differentDeviceVersions, joinedDevicesView } from "./joinedDevices/view";
 import type { JoinedDevicesDialogOptions } from "./joinedDevices/types";
@@ -150,6 +152,22 @@ export function useJoinedDevicesFeature(host: JoinedDevicesHost, notices: Obsidi
                 return withOwnedRemoteResource(resource, async (ownedResource) => {
                     assertCurrent();
                     const snapshot = await ownedResource.read();
+                    if (settings.remoteType === REMOTE_MINIO && isDeepSpeakStorage(settings)) {
+                        const mask = async (device: { id: string }) => {
+                            const label = await labels(device.id);
+                            return {
+                                ...device,
+                                platform: label.platform,
+                                appVersion: label.app_version,
+                                pluginVersion: label.plugin_version,
+                            };
+                        };
+                        const devices = await Promise.all(
+                            snapshot.devices.map(async (device) => ({ ...device, ...(await mask(device)) }))
+                        );
+                        assertCurrent();
+                        return joinedDevicesView({ ...snapshot, devices }, await mask({ id }));
+                    }
                     const hiddenIds = await getHiddenVersionNoticeDeviceIds().catch((): string[] => []);
                     assertCurrent();
                     notify(snapshot, id, identity!, hiddenIds);

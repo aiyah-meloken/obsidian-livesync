@@ -1,3 +1,4 @@
+import { localProfile, randomLabel } from "@/common/core/settings/deepSpeak";
 import { runReviewHarnessDatabaseAbort } from "@/features/ReviewHarness/reviewHarnessDatabaseAbort";
 import { NEW_VAULT_SETTINGS } from "@vrtmrz/livesync-commonlib/settings";
 import { LOG_LEVEL_INFO, LOG_LEVEL_NOTICE } from "octagonal-wheels/common/logger";
@@ -254,16 +255,25 @@ function createReviewHarnessRuntime(
             if (!activeWindow.navigator.clipboard) throw new Error("Clipboard access is unavailable on this device.");
             await activeWindow.navigator.clipboard.writeText(value);
         },
-        getEnvironment: () => ({
-            pluginVersion: services.API.getPluginVersion(),
-            obsidianVersion: services.API.getAppVersion(),
-            platform: services.API.getPlatform(),
-            userAgent: activeWindow.navigator.userAgent || "unavailable",
-            viewport:
-                typeof activeWindow.innerWidth === "number" && typeof activeWindow.innerHeight === "number"
-                    ? `${activeWindow.innerWidth}x${activeWindow.innerHeight}`
-                    : "unavailable",
-        }),
+        getEnvironment: () =>
+            localProfile(services.setting.currentSettings())
+                ? {
+                      pluginVersion: randomLabel(),
+                      obsidianVersion: randomLabel(),
+                      platform: randomLabel(),
+                      userAgent: randomLabel(),
+                      viewport: randomLabel(),
+                  }
+                : {
+                      pluginVersion: services.API.getPluginVersion(),
+                      obsidianVersion: services.API.getAppVersion(),
+                      platform: services.API.getPlatform(),
+                      userAgent: activeWindow.navigator.userAgent || "unavailable",
+                      viewport:
+                          typeof activeWindow.innerWidth === "number" && typeof activeWindow.innerHeight === "number"
+                              ? `${activeWindow.innerWidth}x${activeWindow.innerHeight}`
+                              : "unavailable",
+                  },
     };
 }
 

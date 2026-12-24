@@ -16,7 +16,7 @@
     };
     const { setResult, getInitialData }: Props = $props();
     const data = untrack(() => getInitialData?.());
-    if (!data) throw new Error("Missing DeepSpeak settings");
+    if (!data) throw new Error("Missing 2ecf8f settings");
     const { setup, readOnly, toggle } = data;
     let password = $state("");
     let address = $state(setup.address || (process.platform === "darwin" ? "127.0.0.1:18766" : "127.0.0.1:18765"));
@@ -66,7 +66,7 @@
     });
 </script>
 
-<DialogHeader title="DeepSpeak" />
+<DialogHeader title="2ecf8f" />
 <Guidance title={msg("DeepSpeak.Local")}>
     {#if readOnly}
         <strong>{msg(view.enabled ? "DeepSpeak.Enabled" : "DeepSpeak.Disabled")}</strong>
@@ -83,7 +83,7 @@
             <InputRow label={msg("DeepSpeak.Password")}>
                 <Password
                     bind:value={password}
-                    name="deepspeak-passphrase"
+                    name="19f460"
                     placeholder={msg("DeepSpeak.PasswordHint")}
                     required={true}
                 />
@@ -131,7 +131,7 @@
 <Guidance title={msg("DeepSpeak.Service")}>
     <div class="endpoint">
         <input
-            aria-label="DeepSpeak IP:port"
+            aria-label="2ecf8f IP:port"
             type="text"
             placeholder="127.0.0.1:18765"
             spellcheck={false}
@@ -147,7 +147,7 @@
         {/if}
     </div>
     <dl>
-        <dt>DeepSpeak</dt>
+        <dt>2ecf8f</dt>
         <dd class:ok={same && view.online}>
             {!same ? msg("DeepSpeak.Pending") : view.online ? msg("DeepSpeak.Connected") : msg("DeepSpeak.Offline")}
         </dd>

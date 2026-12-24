@@ -1,3 +1,4 @@
+import { PrivateJournal } from "@/common/core/replication/privateJournal";
 import { $msg } from "@/common/translation";
 import { configuredIdKey, type ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/settings";
 import { LiveSyncJournalReplicator } from "@vrtmrz/livesync-commonlib/compat/replication/journal/LiveSyncJournalReplicator";
@@ -259,11 +260,11 @@ async function finish(
 async function operate(host: PairingHost, options: PairingOptions, cancel: boolean) {
     const settings = host.services.setting.currentSettings();
     if (settings.remoteType !== REMOTE_MINIO || !isDeepSpeakStorage(settings))
-        throw new Error("Select a local DeepSpeak connection.");
+        throw new Error("Select a local 2ecf8f connection.");
     if (!permitsJournal(settings))
         throw new Error("Enable end-to-end encryption with the same passphrase on both devices.");
     const scope = await scopeKey(settings);
-    const replica = new LiveSyncJournalReplicator(host);
+    const replica = new PrivateJournal(host);
     const client = replica.setupJournalSyncClient(settings);
     const wire = new JournalTransport(client, settings, options);
     const archive = new LocalArchive(host, wire, settings);
@@ -272,7 +273,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
         if (options.handoffOnly && (cancel || state.phase !== "active"))
             throw new Error("Cannot resume the confirmed pairing. Check the original local connection.");
         if (state.phase === "busy")
-            throw new Error("DeepSpeak already has synchronisation history. Choose an unused data directory.");
+            throw new Error("2ecf8f already has synchronisation history. Choose an unused data directory.");
         const db = host.services.database.localDatabase.localDatabase;
         if (cancel && state.phase === "empty" && !options.reconcileCompleted) return state;
         if (state.phase === "empty" && (await db.info()).update_seq !== 0)
@@ -309,7 +310,7 @@ async function operate(host: PairingHost, options: PairingOptions, cancel: boole
                 return wire.state();
             }
             if (state.pending || state.waitingForWithdrawal) {
-                wire.log("Waiting for the other device to receive the cancellation. Keep DeepSpeak connected.");
+                wire.log("Waiting for the other device to receive the cancellation. Keep 2ecf8f connected.");
                 return state;
             }
             await archive.forget(state);

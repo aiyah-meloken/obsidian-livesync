@@ -1,3 +1,4 @@
+import { localProfile, randomLabel } from "@/common/core/settings/deepSpeak";
 import {
     analyseDatabaseIntegrity,
     analyseDatabaseUsage,
@@ -109,6 +110,8 @@ export async function runDatabaseDiagnostic(
     const isConfigurationCurrent = () =>
         JSON.stringify(host.services.setting.currentSettings()) === configuration &&
         host.services.database.localDatabase.localDatabase === database;
+    const localProfileActive = localProfile(settings);
+    if (localProfileActive) nameMode = "pseudonym";
     const mapper = createDiagnosticNameMapper(nameMode);
     const httpRequestCounters = { httpRequests: 0, httpFailedRequests: 0, httpRequestDurationMs: 0 };
     const getHttpRequestCounters = () => ({
@@ -116,11 +119,13 @@ export async function runDatabaseDiagnostic(
         httpFailedRequests: httpRequestCounters.httpFailedRequests,
         httpRequestDurationMs: Math.round(httpRequestCounters.httpRequestDurationMs),
     });
-    const versions = {
-        commonlib: commonlibPackage.version,
-        plugin: host.services.API.getPluginVersion(),
-        application: host.services.API.getAppVersion(),
-    };
+    const versions = localProfileActive
+        ? { commonlib: randomLabel(), plugin: randomLabel(), application: randomLabel() }
+        : {
+              commonlib: commonlibPackage.version,
+              plugin: host.services.API.getPluginVersion(),
+              application: host.services.API.getAppVersion(),
+          };
     const local = createLocalDiagnosticSource({
         info: () => readDiagnosticDatabase(owner, database, (pouch) => pouch.info()),
         get: (id, options) => readDiagnosticDatabase(owner, database, (pouch) => pouch.get(id, options)),

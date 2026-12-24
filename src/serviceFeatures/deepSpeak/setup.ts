@@ -20,7 +20,7 @@ export async function inspectPairing(host: PairingHost, settings: ObsidianLiveSy
     try {
         const result = await storage.downloadWithResult("_ds1-state", true);
         if (result.status === "not-found") return;
-        if (result.status !== "available") throw new Error("Cannot check the local DeepSpeak service.");
+        if (result.status !== "available") throw new Error("Cannot check the local 2ecf8f service.");
         return checkedState(JSON.parse(new TextDecoder().decode(result.value)));
     } finally {
         storage.dispose();
@@ -56,7 +56,7 @@ export async function schedulePairing(
         !permitsJournal(preview) ||
         (await keyValueDB.kvDB.get(PENDING_PAIR))
     )
-        throw new Error("Use a new, unsuspended Vault and an encrypted DeepSpeak connection.");
+        throw new Error("Use a new, unsuspended Vault and an encrypted 2ecf8f connection.");
     await scopeKey(preview);
     await checkScheduledRecovery(host);
     // Commit the intent to the device's Vault-specific IndexedDB before

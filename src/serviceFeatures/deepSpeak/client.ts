@@ -5,7 +5,7 @@ import {
     type EncryptionSettings,
 } from "@vrtmrz/livesync-commonlib/settings";
 import type { BucketSyncSetting } from "@vrtmrz/livesync-commonlib/compat/common/types";
-import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
+import { isDeepSpeakStorage, privateProfile } from "@/common/core/settings/deepSpeak";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 export const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -31,7 +31,7 @@ export async function readConnection(
         {
             name: "AES-GCM",
             iv: data.subarray(0, 12),
-            additionalData: encode("DeepSpeak/1 " + address + " " + nonce),
+            additionalData: encode("2ecf8f/1 " + address + " " + nonce),
         },
         key,
         data.subarray(12)
@@ -41,10 +41,8 @@ export async function readConnection(
     };
     const storage: BucketSyncSetting = {
         endpoint: "http://" + address,
-        accessKey: "deepspeak",
+        ...(await privateProfile(info.key)),
         secretKey: info.key,
-        bucket: "deepspeak",
-        region: "us-east-1",
         bucketPrefix: "",
         bucketCustomHeaders: "",
         useCustomRequestHandler: true,

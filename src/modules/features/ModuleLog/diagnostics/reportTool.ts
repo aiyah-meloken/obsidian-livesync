@@ -1,3 +1,4 @@
+import { localProfile, randomLabel } from "@/common/core/settings/deepSpeak";
 import { redactTurnSettingsForReport } from "@/common/core/settings/turnPrivacy";
 import { REMOTE_COUCHDB, REMOTE_MINIO } from "@vrtmrz/livesync-commonlib/compat/common/models/setting.const";
 import { DEFAULT_SETTINGS, type ObsidianLiveSyncSettings } from "@vrtmrz/livesync-commonlib/settings";
@@ -32,6 +33,7 @@ export async function generateReport(host: NecessaryServicesInterfaces<"setting"
     const pluginConfig = JSON.parse(
         JSON.stringify(host.services.setting.currentSettings())
     ) as ObsidianLiveSyncSettings;
+    const local = localProfile(pluginConfig);
     const identitySource = pluginConfig.localDatabaseIdentity;
     const fileSystem = host.services.vault.isStorageInsensitive() ? "insensitive" : "sensitive";
     const identityComparison = await host.services.database.compareSavedIdentity();
@@ -143,15 +145,15 @@ export async function generateReport(host: NecessaryServicesInterfaces<"setting"
         pluginConfig.endpoint = `${endpoint.indexOf(".r2.cloudflarestorage.") !== -1 ? "R2" : "self-hosted?"}(${endpointScheme})`;
     }
     const obsidianInfo = {
-        navigator: compatGlobal.navigator.userAgent,
-        fileSystem,
+        navigator: local ? randomLabel() : compatGlobal.navigator.userAgent,
+        fileSystem: local ? randomLabel() : fileSystem,
     };
     const result = {
         obsidianInfo,
         responseConfig,
         pluginConfig,
-        manifestVersion,
-        packageVersion,
+        manifestVersion: local ? randomLabel() : manifestVersion,
+        packageVersion: local ? randomLabel() : packageVersion,
     };
     return result;
 }

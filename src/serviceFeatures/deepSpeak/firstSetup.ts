@@ -151,6 +151,8 @@ export class FirstSetup {
             remoteConfigurations: { ...current.remoteConfigurations },
         };
         const input = prepareManualStorageProfile(draft, "s3", true, true, pickEncryptionSettings(current));
+        const profile = input.remoteConfigurations?.[draft.activeConfigurationId];
+        if (profile) profile.name = draft.bucket;
         return prepareWizardSettings(current, input, false, true, (s) => setting.adjustSettings(s));
     }
     async begin() {

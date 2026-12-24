@@ -81,6 +81,8 @@ export class ObsidianAPIService extends InjectableAPIService<ObsidianServiceCont
     }
 
     override getPlatform(): string {
+        const selected = this.context.liveSyncPlugin?.core?.services.setting.currentSettings();
+        if (selected?.remoteType === RemoteTypes.REMOTE_MINIO && isDeepSpeakStorage(selected)) return selected.region;
         if (Platform.isAndroidApp) {
             return "android-app";
         } else if (Platform.isIosApp) {

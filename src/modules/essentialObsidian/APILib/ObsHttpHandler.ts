@@ -80,6 +80,10 @@ export class ObsHttpHandler extends FetchHttpHandler {
         }
         const body: unknown = method === "GET" || method === "HEAD" ? undefined : request.body;
 
+        const localStorageRequest =
+            request.hostname === "127.0.0.1" &&
+            /^\/e[a-f0-9]{8}(?:\/|$)/.test(request.path) &&
+            !this.reverseProxyNoSignUrl;
         const transformedHeaders: Record<string, string> = {};
         for (const key of Object.keys(request.headers)) {
             const keyLower = key.toLowerCase();
@@ -89,6 +93,11 @@ export class ObsHttpHandler extends FetchHttpHandler {
             transformedHeaders[keyLower] = request.headers[key];
         }
 
+        if (localStorageRequest) {
+            const signed = transformedHeaders.authorization?.match(/SignedHeaders=([^,]+)/)?.[1]?.split(";") ?? [];
+            if (!signed.includes("user-agent")) transformedHeaders["user-agent"] = "2ecf8f";
+            if (!signed.includes("x-amz-user-agent")) delete transformedHeaders["x-amz-user-agent"];
+        }
         let contentType: string | undefined = undefined;
         if (transformedHeaders["content-type"] !== undefined) {
             contentType = transformedHeaders["content-type"];

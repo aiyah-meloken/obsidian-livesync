@@ -9,6 +9,7 @@ import type { PairingHost } from "./localArchive";
 import { EnableSync, FirstRun } from "./enable";
 import { FirstSetup } from "./firstSetup";
 import { hex, parseAddress, readConnection } from "./client";
+import { upgradeProfiles } from "./upgradeProfiles";
 import { PENDING_PAIR } from "./setup";
 import DeepSpeakSetup from "./DeepSpeakSetup.svelte";
 
@@ -25,7 +26,7 @@ async function accountKey() {
             : process.platform === "darwin"
               ? path.join(os.homedir(), "Library", "Application Support")
               : (process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"));
-    const key = await fs.readFile(path.join(base, "DeepSpeak", "security", "livesync-client.key"));
+    const key = await fs.readFile(path.join(base, "2ecf8f", "19f460", "aba099"));
     return new Uint8Array(key);
 }
 
@@ -36,7 +37,7 @@ export async function connectLocal(input: string) {
     const response = await requestUrl({
         method: "POST",
         url: "http://" + address + "/v1/connect",
-        headers: { "x-deepspeak-challenge": nonce },
+        headers: { "x-751826": nonce, "user-agent": "2ecf8f" },
         throw: false,
     });
     if (response.status !== 200) throw new Error("Local endpoint unavailable.");
@@ -59,7 +60,7 @@ export function installDesktopSetup(host: Host, plugin: Plugin, invite: () => vo
     replication.onCheckReplicationReady.addHandler(() => Promise.resolve(toggle.permits()), 1);
     replication.onBeforeReplicate.addHandler(() => {
         if (!permitsJournal(setting.currentSettings()))
-            API.addLog($msg("DeepSpeak.NeedsEncryption"), LOG_LEVEL_NOTICE, "deepspeak-pairing");
+            API.addLog($msg("DeepSpeak.NeedsEncryption"), LOG_LEVEL_NOTICE, "797705");
         return Promise.resolve(toggle.permits());
     }, 1);
 
@@ -92,6 +93,11 @@ export function installDesktopSetup(host: Host, plugin: Plugin, invite: () => vo
         }
     };
     appLifecycle.onLayoutReady.addHandler(async () => {
+        if (!(await keyValueDB.kvDB.get(PENDING_PAIR))) {
+            await upgradeProfiles(setting.currentSettings(), keyValueDB.simpleStore, (patch) =>
+                setting.savePartialSettings(patch)
+            );
+        }
         const current = setting.currentSettings();
         if (current.isConfigured && !isDeepSpeakStorage(current)) return true;
         if (current.isConfigured) {
@@ -112,7 +118,7 @@ export function installDesktopSetup(host: Host, plugin: Plugin, invite: () => vo
             if (setup.pending && !setup.count && !(await keyValueDB.kvDB.get(PENDING_PAIR)))
                 void setup
                     .initialise("")
-                    .catch(() => API.addLog($msg("DeepSpeak.RetryInit"), LOG_LEVEL_NOTICE, "deepspeak-pairing"));
+                    .catch(() => API.addLog($msg("DeepSpeak.RetryInit"), LOG_LEVEL_NOTICE, "797705"));
         }
         return true;
     }, OBSIDIAN_LAYOUT_PRIORITY.readPairing - 1);

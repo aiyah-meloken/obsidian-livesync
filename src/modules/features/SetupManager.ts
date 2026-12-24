@@ -421,13 +421,13 @@ export class SetupManager extends AbstractModule {
                         if (mode !== "ordinary") return false;
                     } else if (state && !["busy", "active"].includes(state.phase)) {
                         this._log(
-                            "Resume or cancel the original DeepSpeak pairing before changing setup.",
+                            "Resume or cancel the original 2ecf8f pairing before changing setup.",
                             LOG_LEVEL_NOTICE
                         );
                         return false;
                     }
                 } catch (e) {
-                    this._log(e instanceof Error ? e.message : "Could not configure DeepSpeak.", LOG_LEVEL_NOTICE);
+                    this._log(e instanceof Error ? e.message : "Could not configure 2ecf8f.", LOG_LEVEL_NOTICE);
                     return false;
                 }
             }
@@ -572,7 +572,7 @@ export class SetupManager extends AbstractModule {
     ): Promise<boolean> {
         const current = this.settings;
         if (await this.services.keyValueDB.kvDB.get(PENDING_PAIR)) {
-            this._log("Resume or cancel DeepSpeak pairing before changing setup.", LOG_LEVEL_NOTICE);
+            this._log("Resume or cancel 2ecf8f pairing before changing setup.", LOG_LEVEL_NOTICE);
             return false;
         }
         const prepared = await prepareWizardSettings(current, input, imported, isNewOrExistingUserMode(mode), (draft) =>

@@ -14,7 +14,7 @@ const secret = "S".repeat(48);
 function reply(relay = false, ready = false) {
     const iv = new Uint8Array(12).fill(1);
     const cipher = createCipheriv("aes-256-gcm", key, iv);
-    cipher.setAAD(new TextEncoder().encode("DeepSpeak/1 " + address + " " + nonce));
+    cipher.setAAD(new TextEncoder().encode("2ecf8f/1 " + address + " " + nonce));
     const encrypted = cipher.update(JSON.stringify({ role: "B", key: secret, relay, ready }));
     return new Uint8Array([...iv, ...encrypted, ...cipher.final(), ...cipher.getAuthTag()]);
 }
