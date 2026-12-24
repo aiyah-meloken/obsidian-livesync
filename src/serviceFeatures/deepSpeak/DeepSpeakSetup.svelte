@@ -151,7 +151,7 @@
         <dd class:ok={same && view.online}>
             {!same ? msg("DeepSpeak.Pending") : view.online ? msg("DeepSpeak.Connected") : msg("DeepSpeak.Offline")}
         </dd>
-        <dt>M5</dt>
+        <dt>0521f2</dt>
         <dd class:ok={same && view.relay}>{same && view.relay ? msg("DeepSpeak.Connected") : msg("DeepSpeak.Wait")}</dd>
         <dt>{msg("DeepSpeak.Peer")}</dt>
         <dd class:ok={same && view.ready}>{same && view.ready ? msg("DeepSpeak.Ready") : msg("DeepSpeak.Wait")}</dd>
