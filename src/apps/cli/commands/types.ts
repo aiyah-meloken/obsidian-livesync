@@ -52,6 +52,7 @@ export function parseJournalMaintenanceRequest(
 export type CLICommand =
     | "daemon"
     | "sync"
+    | "pair-existing"
     | "journal-skip"
     | JournalMaintenanceCommand
     | "p2p-peers"
@@ -144,6 +145,7 @@ export interface CLICommandContext {
 export const VALID_COMMANDS = new Set([
     "daemon",
     "sync",
+    "pair-existing",
     "journal-skip",
     "journal-rescan",
     "journal-reset",

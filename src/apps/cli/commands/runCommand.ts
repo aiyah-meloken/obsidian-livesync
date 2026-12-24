@@ -13,6 +13,8 @@ import {
 } from "@vrtmrz/livesync-commonlib/remote-configurations";
 import { stripAllPrefixes } from "@vrtmrz/livesync-commonlib/compat/string_and_binary/path";
 import { isFetchCommand, type CLICommandContext, type CLIOptions } from "./types";
+import { ExistingCopyState } from "@/apps/cli/runtimeState";
+import { startPairing, cancelBeforeCommit } from "@/serviceFeatures/deepSpeak/pairing";
 import { runFetchCommand } from "./fetch";
 import { getForceRequirementError, toArrayBuffer, toDatabaseRelativePath } from "./utils";
 import { collectPeers, openP2PHost, parseTimeoutSeconds, syncWithPeer } from "./p2p";
@@ -174,6 +176,21 @@ export async function runCommand(options: CLIOptions, context: CLICommandContext
             }
         }
 
+        return true;
+    }
+
+    if (options.command === "pair-existing") {
+        if (options.commandArgs.length > 1 || (options.commandArgs.length && options.commandArgs[0] !== "cancel"))
+            throw new Error("Expected pair-existing [cancel].");
+        const run = options.commandArgs.length ? cancelBeforeCommit : startPairing;
+        const session = new ExistingCopyState(databasePath, vaultPath, settingsPath);
+        const result = await run(core, {
+            log: (message) => writeStderrLine(standardIo, "[Pair] " + message),
+            reconcileCompleted: session.prepare(options),
+            localBinding: session.binding,
+            reserve: session.reserve.bind(session),
+        });
+        if (result.phase === "active" || result.phase === "empty") session.clear();
         return true;
     }
 

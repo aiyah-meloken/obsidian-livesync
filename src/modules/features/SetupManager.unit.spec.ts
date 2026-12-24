@@ -1,3 +1,5 @@
+import { MinioStorageAdapter } from "@vrtmrz/livesync-commonlib/compat/replication/journal/objectstore/MinioStorageAdapter";
+import { deepSpeakConnection } from "@/common/core/settings/deepSpeak";
 import { MemoryValueStore } from "@vrtmrz/value-store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -21,6 +23,7 @@ import OutroExistingUser from "./SetupWizard/dialogs/OutroExistingUser.svelte";
 import OutroNewUser from "./SetupWizard/dialogs/OutroNewUser.svelte";
 import UseSetupURI from "./SetupWizard/dialogs/UseSetupURI.svelte";
 
+vi.mock("./SetupWizard/dialogs/DeepSpeakCopies.svelte", () => ({ default: {} }));
 vi.mock("./SetupWizard/dialogs/Intro.svelte", () => ({ default: {} }));
 vi.mock("./SetupWizard/dialogs/SelectMethodNewUser.svelte", () => ({ default: {} }));
 vi.mock("./SetupWizard/dialogs/SelectMethodExisting.svelte", () => ({ default: {} }));
@@ -111,6 +114,7 @@ function createSetupManager() {
         open: vi.fn(),
     };
     const services = {
+        keyValueDB: { kvDB: new Map() },
         API: {
             addLog: vi.fn(),
             addCommand: vi.fn(),
@@ -182,6 +186,94 @@ describe("SetupManager", () => {
         vi.clearAllMocks();
         vi.restoreAllMocks();
     });
+
+    it("opens the installed first-run panel directly and keeps ordinary setup available", async () => {
+        const { manager, dialogManager } = createSetupManager();
+        manager.firstRunPanel = async () => "cancelled";
+        await manager.startOnBoarding();
+        expect(dialogManager.openWithExplicitCancel).not.toHaveBeenCalled();
+        manager.firstRunPanel = async () => "other";
+        dialogManager.openWithExplicitCancel.mockResolvedValueOnce("cancelled");
+        await manager.startOnBoarding();
+        expect(dialogManager.openWithExplicitCancel).toHaveBeenCalledOnce();
+    });
+
+    it("opens sync controls from Quick Setup after activation, without intercepting other remotes", async () => {
+        const { manager, setting, dialogManager } = createSetupManager();
+        const open = vi.fn(async () => "cancelled" as const);
+        manager.firstRunPanel = open;
+        Object.assign(setting.settings, {
+            ...deepSpeakConnection(
+                "sls+s3://deepspeak:" +
+                    "x".repeat(48) +
+                    "@127.0.0.1:18765/?endpoint=http%3A%2F%2F127.0.0.1%3A18765&bucket=deepspeak&region=us-east-1&pathStyle=true&useProxy=true"
+            )!,
+            remoteType: "MINIO",
+            isConfigured: true,
+        });
+        await manager.startOnBoarding();
+        expect(open).toHaveBeenCalledOnce();
+        expect(dialogManager.openWithExplicitCancel).not.toHaveBeenCalled();
+        setting.settings.endpoint = "https://example.com";
+        dialogManager.openWithExplicitCancel.mockResolvedValueOnce("cancelled");
+        await manager.startOnBoarding();
+        expect(open).toHaveBeenCalledOnce();
+        expect(dialogManager.openWithExplicitCancel).toHaveBeenCalledOnce();
+    });
+
+    it.each([UserMode.ExistingUser, UserMode.NewUser])(
+        "offers matching-copy setup on a fresh DeepSpeak endpoint for %s",
+        async (mode) => {
+            const { manager, setting, dialogManager, core } = createSetupManager();
+            const profile = deepSpeakConnection(
+                "sls+s3://deepspeak:" +
+                    "x".repeat(48) +
+                    "@127.0.0.1:18765/?endpoint=http%3A%2F%2F127.0.0.1%3A18765&bucket=deepspeak&region=us-east-1&pathStyle=true&useProxy=true"
+            )!;
+            const body = {
+                version: 1,
+                role: "B",
+                phase: "empty",
+                owner: null,
+                peer: null,
+                local: null,
+                builder: null,
+                digest: null,
+                count: 0,
+                pending: 0,
+                sent: [],
+                received: [],
+            };
+            const read = vi
+                .spyOn(MinioStorageAdapter.prototype, "downloadWithResult")
+                .mockResolvedValue({ status: "available", value: new TextEncoder().encode(JSON.stringify(body)) });
+            core.services.appLifecycle = { performRestart: vi.fn() };
+            core.serviceModules = {
+                storageAccess: { normalisePath: (p: string) => p, isExists: vi.fn(async () => false) },
+            };
+            setting.settings = {
+                ...setting.currentSettings(),
+                isConfigured: false,
+                encrypt: true,
+                passphrase: "only a fixture",
+            };
+            dialogManager.openWithExplicitCancel.mockResolvedValueOnce(profile).mockResolvedValueOnce("pair-existing");
+            await expect(manager.onBucketManualSetup(mode, setting.currentSettings())).resolves.toBe(false);
+            expect(read).toHaveBeenCalledWith("_ds1-state", true);
+            expect(core.services.replicator.createRemoteResource).not.toHaveBeenCalled();
+            expect(core.rebuilder.scheduleFetch).not.toHaveBeenCalled();
+            expect(core.rebuilder.scheduleRebuild).not.toHaveBeenCalled();
+            expect(setting.currentSettings()).toMatchObject({
+                isConfigured: false,
+                suspendFileWatching: true,
+                suspendParseReplicationResult: true,
+                remoteType: REMOTE_MINIO,
+                pathNormalizationVersion: 1,
+            });
+            expect(core.services.keyValueDB.kvDB.get("deepspeak-pairing-v1")).toMatch(/^setup-[0-9a-f]{64}$/);
+            expect(core.services.appLifecycle.performRestart).not.toHaveBeenCalled();
+        }
+    );
 
     it("opens P2P Setup with the registered owner admission", async () => {
         const { manager, setting, dialogManager, p2pSetupConnectionProbe } = createSetupManager();

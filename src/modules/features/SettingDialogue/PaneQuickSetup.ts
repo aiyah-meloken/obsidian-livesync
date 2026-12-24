@@ -19,11 +19,12 @@ export function paneQuickSetup(
                 });
             });
 
+        const onboarding = this.onboardingAction;
         new Setting(panelEl)
-            .setName($msg("Rerun Onboarding Wizard"))
-            .setDesc($msg("Rerun the onboarding wizard to set up Self-hosted LiveSync again."))
+            .setName(onboarding.name)
+            .setDesc(onboarding.desc)
             .addButton((button) => {
-                button.setButtonText($msg("Rerun Wizard")).onClick(async () => {
+                button.setButtonText(onboarding.button).onClick(async () => {
                     await this.rerunOnboardingWizard();
                 });
             });

@@ -484,7 +484,18 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
         eventHub.emitEvent(EVENT_REQUEST_OPEN_SETUP_URI);
     }
 
+    get onboardingAction() {
+        if (this.core.getModule(SetupManager).hasDesktopSetup)
+            return { name: "DeepSpeak", desc: $msg("DeepSpeak.QuickSetup"), button: $msg("Open") };
+        return {
+            name: $msg("Rerun Onboarding Wizard"),
+            desc: $msg("Rerun the onboarding wizard to set up Self-hosted LiveSync again."),
+            button: $msg("Rerun Wizard"),
+        };
+    }
+
     async rerunOnboardingWizard(): Promise<void> {
+        if (this.core.getModule(SetupManager).hasDesktopSetup) this.closeSetting();
         await this.core.getModule(SetupManager).startOnBoarding();
     }
 
@@ -932,6 +943,7 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
     }
 
     private createQuickSetupGroup(): SettingDefinitionGroup {
+        const onboarding = this.onboardingAction;
         return this.createRootGroup("quick-setup", [
             {
                 name: $msg("obsidianLiveSyncSettingTab.nameConnectSetupURI"),
@@ -939,8 +951,8 @@ export class ObsidianLiveSyncSettingTab extends PluginSettingTab {
                 action: () => this.requestOpenSetupURI(),
             },
             {
-                name: $msg("Rerun Onboarding Wizard"),
-                desc: $msg("Rerun the onboarding wizard to set up Self-hosted LiveSync again."),
+                name: onboarding.name,
+                desc: onboarding.desc,
                 action: () => fireAndForget(async () => await this.rerunOnboardingWizard()),
             },
             {

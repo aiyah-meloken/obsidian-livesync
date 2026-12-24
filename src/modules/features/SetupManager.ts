@@ -10,6 +10,7 @@ import {
 } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { normaliseAcceptUnencryptedContent } from "@vrtmrz/livesync-commonlib/settings";
 import { createNewVaultSettings } from "@/common/core/settings/newVaultSettings";
+import { isDeepSpeakStorage } from "@/common/core/settings/deepSpeak";
 import { prepareManualP2PProfile, prepareManualStorageProfile } from "./SetupWizard/manualRemoteSettings";
 import {
     disabledSetupSettings,
@@ -19,6 +20,9 @@ import {
     prepareWizardSettings,
     type PreparedWizardSettings,
 } from "./SetupWizard/setupConfirmation";
+import { inspectPairing, schedulePairing, PENDING_PAIR } from "@/serviceFeatures/deepSpeak/setup";
+import DeepSpeakCopies from "./SetupWizard/dialogs/DeepSpeakCopies.svelte";
+import type { DeepSpeakCopiesChoice, DeepSpeakCopiesData } from "./SetupWizard/dialogs/setupDialogTypes";
 import Intro from "./SetupWizard/dialogs/Intro.svelte";
 import SelectMethodNewUser from "./SetupWizard/dialogs/SelectMethodNewUser.svelte";
 import SelectMethodExisting from "./SetupWizard/dialogs/SelectMethodExisting.svelte";
@@ -108,6 +112,14 @@ export type ApplySettingsWithInitialisationChoiceOptions = {
  * Setup Manager to handle onboarding and configuration setup
  */
 export class SetupManager extends AbstractModule {
+    firstRunPanel?: () => Promise<"other" | "cancelled">;
+    get hasDesktopSetup() {
+        return (
+            !!this.firstRunPanel &&
+            (!this.settings.isConfigured ||
+                (this.settings.remoteType === REMOTE_MINIO && isDeepSpeakStorage(this.settings)))
+        );
+    }
     private p2pSetupConnectionProbe?: P2PConnectionProbeAdmission;
 
     // /**
@@ -181,6 +193,7 @@ export class SetupManager extends AbstractModule {
      * @returns Promise that resolves to true if onboarding completed successfully, false otherwise
      */
     async startOnBoarding(): Promise<boolean> {
+        if (this.hasDesktopSetup && (await this.firstRunPanel?.()) !== "other") return false;
         const isUserNewOrExisting = await this.dialogManager.openWithExplicitCancel(Intro);
         if (isUserNewOrExisting === "new-user") {
             await this.onOnboard(UserMode.NewUser);
@@ -377,6 +390,47 @@ export class SetupManager extends AbstractModule {
         const deviceSetup = isNewOrExistingUserMode(userMode);
         if (activate) {
             draft.remoteType = type === "couchdb" ? REMOTE_COUCHDB : REMOTE_MINIO;
+            // B has no milestone before A joins. Offer the read-only pairing
+            // probe before ordinary remote path inspection or an initial Fetch.
+            if (deviceSetup && type === "s3" && !this.settings.isConfigured) {
+                try {
+                    const state = await inspectPairing(this.core, draft);
+                    if (state?.phase === "empty") {
+                        const mode = await this.dialogManager.openWithExplicitCancel<
+                            DeepSpeakCopiesChoice,
+                            DeepSpeakCopiesData
+                        >(DeepSpeakCopies, {
+                            role: state.role,
+                            encrypted: !!(draft.encrypt && draft.passphrase),
+                            enableUnencryptedContent: enablesUnencryptedContent(this.settings, draft),
+                        });
+                        if (mode === "pair-existing") {
+                            draft.pathNormalizationVersion = 1;
+                            const input = prepareManualStorageProfile(draft, type, true, true, encryption);
+                            const prepared = await prepareWizardSettings(
+                                this.settings,
+                                input,
+                                false,
+                                true,
+                                (settings) => this.services.setting.adjustSettings(settings)
+                            );
+                            await schedulePairing(this.core, prepared.accepted, prepared.preview);
+                            await this.firstRunPanel?.();
+                            return false;
+                        }
+                        if (mode !== "ordinary") return false;
+                    } else if (state && !["busy", "active"].includes(state.phase)) {
+                        this._log(
+                            "Resume or cancel the original DeepSpeak pairing before changing setup.",
+                            LOG_LEVEL_NOTICE
+                        );
+                        return false;
+                    }
+                } catch (e) {
+                    this._log(e instanceof Error ? e.message : "Could not configure DeepSpeak.", LOG_LEVEL_NOTICE);
+                    return false;
+                }
+            }
             if (deviceSetup && !(await this.selectInitialPathIdentity(draft))) return false;
         }
         const accepted = prepareManualStorageProfile(draft, type, activate, deviceSetup, encryption);
@@ -517,6 +571,10 @@ export class SetupManager extends AbstractModule {
         imported = false
     ): Promise<boolean> {
         const current = this.settings;
+        if (await this.services.keyValueDB.kvDB.get(PENDING_PAIR)) {
+            this._log("Resume or cancel DeepSpeak pairing before changing setup.", LOG_LEVEL_NOTICE);
+            return false;
+        }
         const prepared = await prepareWizardSettings(current, input, imported, isNewOrExistingUserMode(mode), (draft) =>
             this.services.setting.adjustSettings(draft)
         );
