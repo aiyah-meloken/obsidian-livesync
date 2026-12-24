@@ -1,3 +1,5 @@
+import { fingerprint, summariseFiles } from "@/common/core/replication/deepSpeak/manifest";
+import { verifyBaseline } from "./verifyBaseline";
 import { storeInitialFile } from "./initialEntries";
 import { afterEach, expect, it } from "vitest";
 import PouchDB from "pouchdb-core";
@@ -158,6 +160,21 @@ it("bootstraps distinct nodes with the same revision ancestry and only forwards 
     }
     expect((await b.db.get("notes.md"))._rev).toBe((await a.db.get("notes.md"))._rev);
     expect(await a.revisions()).toEqual(await b.revisions());
+    const manifest = await summariseFiles(
+        await Promise.all(
+            [...samples].map(async ([name, body]) =>
+                fingerprint(
+                    name,
+                    body.type === "text/plain" ? "plain" : "newnote",
+                    new Uint8Array(await body.arrayBuffer()),
+                    times
+                )
+            )
+        )
+    );
+    expect(await verifyBaseline(manifest, a.db, (p) => Promise.resolve(p))).toBe(
+        await verifyBaseline(manifest, b.db, (p) => Promise.resolve(p))
+    );
     for (const source of [a, b]) {
         expect(await source.journal.sendLocalJournal()).toBe(true);
         const size = source.archive.size;
