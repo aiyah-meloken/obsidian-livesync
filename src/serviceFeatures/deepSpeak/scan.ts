@@ -39,6 +39,9 @@ export async function scopeKey(s: ObsidianLiveSyncSettings) {
         s.usePathObfuscation,
         s.encrypt,
         s.E2EEAlgorithm,
+        s.encryptInternalMetadata,
+        s.idDerivationVersion,
+        s.useDynamicIterationCount,
         s.doNotUseFixedRevisionForChunks,
     ]);
 }

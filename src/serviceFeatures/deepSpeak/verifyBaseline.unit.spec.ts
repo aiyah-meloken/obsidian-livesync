@@ -34,3 +34,31 @@ it("detects absent, reordered, substituted and unreferenced chunks, wrong paths 
     await expect(proof(undefined, undefined, 7, "b.md")).rejects.toThrow();
     await expect(proof(undefined, undefined, 7, "a.md", true)).rejects.toThrow();
 });
+
+it("binds the native NFC declaration to the proof and rejects unknown features", async () => {
+    const db = new PouchDB(crypto.randomUUID(), { adapter: "memory" });
+    try {
+        const empty = await summariseFiles([]);
+        const verify = () => verifyBaseline(empty, db as PouchDB.Database<EntryDoc>, (p) => Promise.resolve(p));
+        const before = await verify();
+        const declaration = {
+            _id: "obsydian_livesync_version",
+            type: "versioninfo",
+            version: 13,
+            used_features: ["nfc-path-identity-v1"],
+        };
+        await db.put(declaration);
+        expect(await verify()).not.toBe(before);
+        const other = new PouchDB(crypto.randomUUID(), { adapter: "memory" });
+        try {
+            await other.put({ ...declaration, used_features: ["unknown"] });
+            await expect(
+                verifyBaseline(empty, other as PouchDB.Database<EntryDoc>, (p) => Promise.resolve(p))
+            ).rejects.toThrow();
+        } finally {
+            await other.destroy();
+        }
+    } finally {
+        await db.destroy();
+    }
+});

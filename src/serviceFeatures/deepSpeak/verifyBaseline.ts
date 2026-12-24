@@ -1,3 +1,5 @@
+import { VERSIONING_DOCID } from "@vrtmrz/livesync-commonlib/compat/common/types";
+import { assessRemoteFeatureDocument, NFC_PATH_IDENTITY_FEATURE } from "@vrtmrz/livesync-commonlib/replication";
 import type { EntryDoc } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import { readContent } from "@vrtmrz/livesync-commonlib/compat/common/utils";
 import { commitment, sha256, type Manifest } from "@/common/core/replication/deepSpeak/manifest";
@@ -63,6 +65,33 @@ export async function verifyBaseline(
                 doc.children,
             ])
         );
+    }
+    if (before.doc_count !== known.size) {
+        // The native writer declares NFC path identity on the first write.
+        // This is a real replicated revision, not private device state.
+        const version = await db.get<{ type: string; version: number; used_features: string[] }>(VERSIONING_DOCID, {
+            conflicts: true,
+            revs: true,
+        });
+        const features = assessRemoteFeatureDocument(version);
+        if (
+            features.status !== "supported" ||
+            features.usedFeatures.length !== 1 ||
+            features.usedFeatures[0] !== NFC_PATH_IDENTITY_FEATURE ||
+            version._conflicts?.length ||
+            !version._rev.startsWith("1-")
+        )
+            throw new Error("Unexpected database feature declaration.");
+        records.push(
+            await commitment([
+                version._id,
+                version._rev,
+                version._revisions?.ids,
+                version.version,
+                version.used_features,
+            ])
+        );
+        known.add(VERSIONING_DOCID);
     }
     const after = await db.info();
     if (
